@@ -17,7 +17,7 @@ function formatQuantity(value) {
   return new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 }).format(value);
 }
 
-function renderForm(entry, wikiPlants) {
+function renderForm(entry, wikiPlants, gardens, beds, plantings) {
   const cropName = entry?.cropName || '';
   return `
     <article class="card harvest-form-card">
@@ -29,7 +29,11 @@ function renderForm(entry, wikiPlants) {
           <label class="form-field"><span>Quantidade *</span><input name="quantity" type="number" min="0.01" step="any" required value="${entry ? escapeHTML(entry.quantity) : ''}" placeholder="Ex.: 1,5"></label>
           <label class="form-field"><span>Unidade</span><select name="unit">${UNITS.map(unit => `<option value="${unit}"${(entry?.unit || 'kg') === unit ? ' selected' : ''}>${unit}</option>`).join('')}</select></label>
           <label class="form-field"><span>Data da colheita</span><input name="harvestedAt" type="date" required value="${escapeHTML(entry?.harvestedAt || todayValue())}"></label>
-          <label class="form-field"><span>Horta / canteiro</span><input name="location" maxlength="160" value="${escapeHTML(entry?.location || '')}" placeholder="Ex.: Horta de casa · canteiro norte"></label>
+          <label class="form-field"><span>Valor por unidade (€), opcional</span><input name="unitValue" type="number" min="0" step="0.01" value="${escapeHTML(entry?.unitValue ?? '')}" placeholder="Ex.: 2,50"></label>
+          <label class="form-field"><span>Local adicional (opcional)</span><input name="location" maxlength="160" value="${escapeHTML(entry?.location || '')}" placeholder="Ex.: estufa, bancada norte"></label>
+          <label class="form-field"><span>Horta associada</span><select name="gardenId"><option value="">Sem horta associada</option>${gardens.map(garden => `<option value="${escapeHTML(garden.id)}"${String(entry?.gardenId || '') === String(garden.id) ? ' selected' : ''}>${escapeHTML(garden.nome || garden.name || 'Horta sem nome')}</option>`).join('')}</select></label>
+          <label class="form-field"><span>Canteiro associado</span><select name="bedId" data-selected="${escapeHTML(entry?.bedId || '')}"><option value="">Sem canteiro associado</option></select></label>
+          <label class="form-field form-field--wide"><span>Cultivo associado</span><select name="plantingId" data-selected="${escapeHTML(entry?.plantingId || '')}"><option value="">Sem cultivo associado</option></select></label>
           <label class="form-field form-field--wide"><span>Notas</span><textarea name="notes" rows="2" maxlength="2000" placeholder="Variedade, qualidade ou observações">${escapeHTML(entry?.notes || '')}</textarea></label>
         </div>
         <div class="dialog-actions">
@@ -41,11 +45,42 @@ function renderForm(entry, wikiPlants) {
   `;
 }
 
+function plantingName(planting, wikiPlants) {
+  const plant = wikiPlants.find(item => String(item.id) === String(planting.wikiId || planting.wiki_id));
+  return plant?.nome || planting.plantName || planting.nome_planta || 'Cultivo';
+}
+
+function prepareHarvestRelations(form, gardens, beds, plantings, wikiPlants) {
+  if (!form) return;
+  const gardenId = form.elements.gardenId.value;
+  const selectedBedId = form.elements.bedId.dataset.selected || form.elements.bedId.value;
+  const selectedPlantingId = form.elements.plantingId.dataset.selected || form.elements.plantingId.value;
+  const availableBeds = beds.filter(bed => !gardenId || String(bed.gardenId || bed.garden_id) === String(gardenId));
+  form.elements.bedId.innerHTML = '<option value="">Sem canteiro associado</option>' + availableBeds.map(bed => `<option value="${escapeHTML(bed.id)}">${escapeHTML(bed.nome || bed.name || 'Canteiro sem nome')}</option>`).join('');
+  if (availableBeds.some(bed => String(bed.id) === String(selectedBedId))) form.elements.bedId.value = selectedBedId;
+  const bedId = form.elements.bedId.value;
+  const availablePlantings = plantings.filter(planting => (!bedId || String(planting.bedId || planting.bed_id) === String(bedId))
+    && (!gardenId || String(planting.gardenId || planting.garden_id) === String(gardenId)));
+  form.elements.plantingId.innerHTML = '<option value="">Sem cultivo associado</option>' + availablePlantings.map(planting => `<option value="${escapeHTML(planting.id)}">${escapeHTML(plantingName(planting, wikiPlants))}</option>`).join('');
+  if (availablePlantings.some(planting => String(planting.id) === String(selectedPlantingId))) form.elements.plantingId.value = selectedPlantingId;
+  form.elements.bedId.dataset.selected = '';
+  form.elements.plantingId.dataset.selected = '';
+}
+
 export async function renderHarvests(root) {
   let entries;
   let wikiPlants;
+  let gardens;
+  let beds;
+  let plantings;
   try {
-    [entries, wikiPlants] = await Promise.all([DB.getAll(STORES.HARVESTS), DB.getAll(STORES.WIKI)]);
+    [entries, wikiPlants, gardens, beds, plantings] = await Promise.all([
+      DB.getAll(STORES.HARVESTS),
+      DB.getAll(STORES.WIKI),
+      DB.getAll(STORES.GARDENS),
+      DB.getAll(STORES.BEDS),
+      DB.getAll(STORES.PLANTINGS)
+    ]);
   } catch (error) {
     console.error(error);
     root.innerHTML = `<article class="card"><h2>Não foi possível carregar as colheitas</h2><p class="muted">${escapeHTML(error instanceof Error ? error.message : 'Erro desconhecido')}</p></article>`;
@@ -68,7 +103,7 @@ export async function renderHarvests(root) {
         <div class="view-heading">
           <div><p class="eyebrow">COLHEITAS E PRODUTIVIDADE</p><h2>Colheitas</h2><p class="muted">Regista quantidades por planta e unidade para acompanhar a produção sem misturar medidas diferentes.</p></div>
         </div>
-        ${renderForm(editingEntry, wikiPlants)}
+        ${renderForm(editingEntry, wikiPlants, gardens, beds, plantings)}
         ${totals.length ? `<div class="record-summary">${totals.map(group => `
           <article class="card record-summary__item"><span>${escapeHTML(group.cropName)}</span><strong>${escapeHTML(formatQuantity(group.quantity))} ${escapeHTML(group.unit)}</strong></article>
         `).join('')}</div>` : ''}
@@ -77,7 +112,7 @@ export async function renderHarvests(root) {
             <article class="card record-card">
               <div class="record-card__heading">
                 <div><p class="eyebrow">${escapeHTML(formatDate(entry.harvestedAt || ''))}</p><h3>${escapeHTML(entry.cropName || 'Colheita sem nome')}</h3>
-                  <p class="muted">${escapeHTML(formatQuantity(Number(entry.quantity) || 0))} ${escapeHTML(entry.unit || '')}${entry.location ? ` · ${escapeHTML(entry.location)}` : ''}</p></div>
+                  <p class="muted">${escapeHTML(formatQuantity(Number(entry.quantity) || 0))} ${escapeHTML(entry.unit || '')}${entry.unitValue > 0 ? ` · ${escapeHTML(new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(Number(entry.quantity) * Number(entry.unitValue)))}` : ''}${entry.location ? ` · ${escapeHTML(entry.location)}` : ''}</p></div>
                 <div class="record-card__actions">
                   <button class="button button-quiet" type="button" data-action="edit-harvest" data-id="${escapeHTML(entry.id)}">Editar</button>
                   <button class="button button-quiet button-danger" type="button" data-action="delete-harvest" data-id="${escapeHTML(entry.id)}">Apagar</button>
@@ -89,17 +124,23 @@ export async function renderHarvests(root) {
         </div>
       </section>
     `;
+    prepareHarvestRelations(root.querySelector('#harvest-form'), gardens, beds, plantings, wikiPlants);
   }
 
   render();
+  root.onchange = event => {
+    if (!event.target.matches('#harvest-form select[name="gardenId"], #harvest-form select[name="bedId"]')) return;
+    prepareHarvestRelations(event.target.form, gardens, beds, plantings, wikiPlants);
+  };
   root.onsubmit = async event => {
     const form = event.target;
     if (!form.matches('#harvest-form')) return;
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form).entries());
     const quantity = Number(values.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      showToast('Indica uma quantidade superior a zero.');
+    const unitValue = values.unitValue === '' ? null : Number(values.unitValue);
+    if (!Number.isFinite(quantity) || quantity <= 0 || (unitValue !== null && (!Number.isFinite(unitValue) || unitValue < 0))) {
+      showToast('Indica uma quantidade superior a zero e um valor por unidade válido.');
       return;
     }
     const previous = entries.find(entry => String(entry.id) === form.dataset.id);
@@ -111,8 +152,12 @@ export async function renderHarvests(root) {
         cropName: values.cropName.trim(),
         quantity,
         unit: values.unit,
+        unitValue,
         harvestedAt: values.harvestedAt,
         location: values.location.trim(),
+        gardenId: values.gardenId,
+        bedId: values.bedId,
+        plantingId: values.plantingId,
         notes: values.notes.trim(),
         createdAt: previous?.createdAt || now,
         updatedAt: now

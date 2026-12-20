@@ -1,5 +1,5 @@
 export const DB_NAME = 'RaizDigitalDB';
-export const DB_VERSION = 9;
+export const DB_VERSION = 10;
 export const TRASH_RETENTION_DAYS = 30;
 
 export const STORES = Object.freeze({
@@ -17,7 +17,9 @@ export const STORES = Object.freeze({
   PEST_LOGS: 'pest_logs',
   HARVESTS: 'harvests',
   INVENTORY: 'inventory',
-  SOIL_LOGS: 'soil_logs'
+  SOIL_LOGS: 'soil_logs',
+  WATER_LOGS: 'water_logs',
+  COSTS: 'costs'
 });
 
 let database;
@@ -85,7 +87,7 @@ function newId() {
 }
 
 function deletedRecordTitle(storeName, record) {
-  return record.title || record.nome || record.name || record.pestName || record.cropName || record.itemName
+  return record.title || record.nome || record.name || record.pestName || record.cropName || record.itemName || record.description
     || record.action || record.plantName || record.nome_planta
     || record.id || storeName;
 }

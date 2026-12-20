@@ -22,5 +22,7 @@ O **Diário de pragas e doenças** guarda observações e fotografias localmente
 
 **Colheitas** regista quantidades por planta e unidade, com totais separados para não somar medidas incompatíveis. **Inventário** acompanha sementes e materiais, limites de stock e validades. O **Diário da horta** reúne tarefas, colheitas, observações de pragas, intervenções e alterações ao solo numa cronologia; inclui filtros e permite registar pH, materiais e notas do solo. Estes dados também são incluídos nos backups e os registos apagados podem ser recuperados pela Lixeira.
 
+Em **Hortas**, cada cultivo pode registar sementeira, germinação, transplante e previsão de colheita; a aplicação avisa quando a mesma família botânica está ativa ou foi cultivada nos últimos três anos no mesmo canteiro. **Diário de água** separa litros de rega e milímetros de chuva, com totais dos últimos 30 dias. Em **Rendimento**, podes registar despesas e atribuir um valor por unidade às colheitas para consultar receita, custos, saldo estimado e produção por canteiro. O Diário da horta inclui também rega, chuva e despesas. Os novos registos locais fazem parte dos backups completos e da Lixeira.
+
 ## 🛠️ Stack Tecnológica
 
