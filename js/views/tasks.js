@@ -349,15 +349,25 @@ export async function renderTasks(root) {
     if (!weatherSettings) {
       weatherStatus.textContent = 'Ativa a localização para obter uma previsão. Podes continuar a usar todas as tarefas sem a ativar.';
     } else if (forecast) {
-      weatherStatus.textContent = `Última atualização: ${new Date(forecast.fetchedAt).toLocaleString('pt-PT')}. Confirma as condições reais no canteiro.`;
+      const offlineNote = navigator.onLine === false ? 'Offline · ' : '';
+      weatherStatus.textContent = `${offlineNote}Última atualização: ${new Date(forecast.fetchedAt).toLocaleString('pt-PT')}. Confirma as condições reais no canteiro.`;
     } else {
-      weatherStatus.textContent = 'Localização guardada neste dispositivo. Atualiza para descarregar a previsão.';
+      weatherStatus.textContent = navigator.onLine === false
+        ? 'Offline. Não há previsão guardada; podes continuar a usar as tarefas locais.'
+        : 'Localização guardada neste dispositivo. Atualiza para descarregar a previsão.';
     }
   }
 
   async function refreshWeather() {
     if (!weatherSettings) {
       weatherStatus.textContent = 'Ativa primeiro a localização para obter a previsão.';
+      return;
+    }
+    if (navigator.onLine === false) {
+      const cached = currentWeatherForecast();
+      weatherStatus.textContent = cached
+        ? `Offline. A mostrar a previsão guardada de ${new Date(cached.fetchedAt).toLocaleString('pt-PT')}.`
+        : 'Sem ligação de rede. A previsão exige internet; as tarefas continuam disponíveis offline.';
       return;
     }
     const button = root.querySelector('[data-action="refresh-weather"]');

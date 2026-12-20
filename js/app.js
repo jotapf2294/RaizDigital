@@ -38,6 +38,18 @@ const drawer = document.querySelector('#app-drawer');
 const drawerBackdrop = document.querySelector('#drawer-backdrop');
 const channelTitle = document.querySelector('#channel-title');
 const channelSubtitle = document.querySelector('#channel-subtitle');
+const connectionStatus = document.querySelector('#connection-status');
+
+function updateConnectionStatus() {
+  if (!connectionStatus) return;
+  const offline = navigator.onLine === false;
+  connectionStatus.hidden = !offline;
+  connectionStatus.dataset.state = offline ? 'offline' : 'online';
+}
+
+window.addEventListener('online', updateConnectionStatus);
+window.addEventListener('offline', updateConnectionStatus);
+updateConnectionStatus();
 
 function renderEmpty(channel) {
   return `
@@ -139,7 +151,16 @@ async function init() {
     await navigate(CHANNELS[channel] ? channel : 'hoje');
 
     if ('serviceWorker' in navigator) {
-      await navigator.serviceWorker.register('./sw.js');
+      try {
+        await navigator.serviceWorker.register('./sw.js');
+      } catch (error) {
+        console.error('Não foi possível preparar ou atualizar a cache offline.', error);
+        if (!navigator.serviceWorker.controller) {
+          showToast('A app continua aberta, mas ainda não foi preparada para uso offline. Liga-te à internet e volta a abrir.');
+        }
+      }
+    } else {
+      console.warn('Este navegador não suporta a cache offline da aplicação.');
     }
     checkBackupReminder();
   } catch (error) {

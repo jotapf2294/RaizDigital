@@ -1,4 +1,4 @@
-const CACHE_NAME = 'raizdigital-v19';
+const CACHE_NAME = 'raizdigital-v20';
 const PRECACHE = [
   './',
   './index.html',
@@ -50,24 +50,46 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-
-      return fetch(event.request).then(response => {
-        if (!response || response.status !== 200) return response;
-        if (event.request.url.startsWith(self.location.origin)) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-        }
-        return response;
-      }).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-        return new Response('', { status: 503, statusText: 'Offline' });
-      });
-    })
-  );
+  event.respondWith(handleRequest(event.request));
 });
+
+async function handleRequest(request) {
+  let cache;
+  try {
+    cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+  } catch (error) {
+    console.warn('Não foi possível ler a cache local.', error);
+  }
+
+  let response;
+  try {
+    response = await fetch(request);
+  } catch (error) {
+    if (request.mode === 'navigate') {
+      try {
+        cache = cache || await caches.open(CACHE_NAME);
+        const fallback = await cache.match('./index.html');
+        if (fallback) return fallback;
+      } catch (cacheError) {
+        console.warn('Não foi possível carregar a página offline em cache.', cacheError);
+      }
+    }
+    return new Response('Este recurso não está disponível offline.', {
+      status: 503,
+      statusText: 'Offline',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    });
+  }
+
+  if (response?.status === 200 && new URL(request.url).origin === self.location.origin) {
+    try {
+      cache = cache || await caches.open(CACHE_NAME);
+      await cache.put(request, response.clone());
+    } catch (error) {
+      console.warn('Não foi possível guardar o recurso na cache offline.', error);
+    }
+  }
+  return response;
+}

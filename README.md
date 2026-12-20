@@ -2,6 +2,8 @@
 
 **RaizDigital** é uma Progressive Web App (PWA)
 
+A primeira instalação/abertura deve ser feita online para a aplicação guardar o shell e os recursos locais na cache do navegador. Depois de o Service Worker concluir a instalação, hortas, tarefas, Wiki, diário, colheitas, custos, backups e restantes dados locais continuam disponíveis sem rede ou em modo de voo. A previsão do Open-Meteo é a única funcionalidade que precisa de internet; quando offline, a última previsão guardada continua disponível.
+
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![PWA](https://img.shields.io/badge/PWA-Ready-orange)
 ![Version](https://img.shields.io/badge/version-2.0.0-blue)

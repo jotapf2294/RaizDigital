@@ -101,10 +101,32 @@
   line-height: 20px;
 }
 
+.channel-header__title {
+  min-width: 0;
+  flex: 1;
+}
+
 .channel-header p {
   margin: 2px 0 0;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.connection-status {
+  flex: 0 0 auto;
+  margin-left: auto;
+  border: 1px solid rgba(240, 178, 50, 0.4);
+  border-radius: 999px;
+  background: rgba(240, 178, 50, 0.12);
+  padding: 5px 9px;
+  color: var(--warning);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.connection-status[hidden] {
+  display: none;
 }
 
 .channel-header__menu {
