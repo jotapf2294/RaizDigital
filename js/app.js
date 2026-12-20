@@ -3,12 +3,17 @@ import { ensureWikiSeed } from './seed.js';
 import { escapeHTML, showToast } from './utils.js';
 import { renderWiki } from './views/wiki.js';
 import { renderGardens } from './views/gardens.js';
+import { renderLunarCalendar } from './views/lunar.js';
+import { renderLibrary } from './views/library.js';
+import { renderTasks, renderToday } from './views/tasks.js';
 
 const CHANNELS = {
   hoje: { title: 'Hoje', subtitle: 'A tua fila rápida de trabalho', icon: '☀️', description: 'Nenhuma tarefa pendente por agora.' },
+  lua: { title: 'Calendário lunar', subtitle: 'Fases lunares e épocas de cultivo da Wiki', icon: '🌙', description: '' },
   hortas: { title: 'Hortas', subtitle: 'Zonas e canteiros', icon: '🌿', description: 'Ainda não existem hortas configuradas.' },
   tarefas: { title: 'Tarefas', subtitle: 'Rega, adubo e intervenções', icon: '✓', description: 'Nenhuma tarefa registada.' },
   historico: { title: 'Histórico', subtitle: 'Atividades da tua horta', icon: '🕘', description: 'O histórico aparecerá depois da primeira intervenção.' },
+  caderno: { title: 'Caderno', subtitle: 'A tua biblioteca pessoal de informação', icon: '📚', description: '' },
   wiki: { title: 'Wiki', subtitle: 'Biblioteca botânica', icon: '📖', description: '' },
   backup: { title: 'Backup', subtitle: 'Exportar e restaurar dados', icon: '💾', description: 'A infraestrutura de backup está preparada para o próximo passo.' }
 };
@@ -44,6 +49,14 @@ async function navigate(channelName) {
     await renderWiki(app);
   } else if (channelName === 'hortas') {
     await renderGardens(app);
+  } else if (channelName === 'lua') {
+    await renderLunarCalendar(app);
+  } else if (channelName === 'caderno') {
+    await renderLibrary(app);
+  } else if (channelName === 'tarefas') {
+    await renderTasks(app);
+  } else if (channelName === 'hoje') {
+    await renderToday(app);
   } else {
     app.innerHTML = renderEmpty(channel);
   }
@@ -67,8 +80,9 @@ async function init() {
     const seeded = await ensureWikiSeed();
     if (seeded) showToast('Wiki inicial preparada');
 
-    document.querySelectorAll('[data-nav]').forEach(button => {
-      button.addEventListener('click', () => navigate(button.dataset.nav));
+    document.addEventListener('click', event => {
+      const button = event.target.closest?.('[data-nav]');
+      if (button) navigate(button.dataset.nav);
     });
 
     document.querySelector('#channel-menu').addEventListener('click', openDrawer);

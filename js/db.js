@@ -1,5 +1,5 @@
 export const DB_NAME = 'RaizDigitalDB';
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 export const STORES = Object.freeze({
   META: 'meta',
@@ -9,7 +9,9 @@ export const STORES = Object.freeze({
   PLANTINGS: 'plantings',
   TASKS: 'tasks',
   INTERVENTIONS: 'interventions',
-  HISTORY: 'history'
+  HISTORY: 'history',
+  NOTES: 'notes',
+  ATTACHMENTS: 'attachments'
 });
 
 let database;
@@ -97,6 +99,32 @@ export const DB = {
 
   delete(storeName, id) {
     return execute(storeName, 'readwrite', store => store.delete(id));
+  },
+
+  deleteBatch(records) {
+    if (!records.length) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const storeNames = [...new Set(records.map(record => record.store))];
+      const transaction = database.transaction(storeNames, 'readwrite');
+      records.forEach(record => transaction.objectStore(record.store).delete(record.id));
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error || new Error('Não foi possível remover os registos'));
+    });
+  },
+
+  writeBatch({ puts = [], deletes = [] }) {
+    if (!puts.length && !deletes.length) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const storeNames = [...new Set([
+        ...puts.map(record => record.store),
+        ...deletes.map(record => record.store)
+      ])];
+      const transaction = database.transaction(storeNames, 'readwrite');
+      puts.forEach(record => transaction.objectStore(record.store).put(record.value));
+      deletes.forEach(record => transaction.objectStore(record.store).delete(record.id));
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error || new Error('Não foi possível guardar os registos'));
+    });
   },
 
   clear(storeName) {

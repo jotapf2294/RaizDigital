@@ -32,10 +32,6 @@
   transform: translateY(-1px);
 }
 
-.rail__item--mobile {
-  display: none;
-}
-
 .drawer {
   background: var(--sidebar);
   display: flex;
@@ -95,10 +91,6 @@
   scrollbar-width: thin;
 }
 
-.mobile-tabs {
-  display: none;
-}
-
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -147,24 +139,7 @@
   }
 
   .content {
-    padding: 12px 12px calc(76px + var(--safe-bottom));
+    padding: 12px 12px calc(16px + var(--safe-bottom));
   }
 
-  .mobile-tabs {
-    position: fixed;
-    z-index: 20;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: calc(64px + var(--safe-bottom));
-    padding: 6px 8px var(--safe-bottom);
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    background: var(--rail);
-    border-top: 1px solid var(--border);
-  }
-
-  .rail__item--mobile {
-    display: none;
-  }
 }
