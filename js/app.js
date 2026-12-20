@@ -1,181 +1,106 @@
-import { $, $$, openModal, closeModal } from './utils.js';
-import { DB, initDB } from './db.js';
-import { renderHome } from './views/home.js';
-import { renderHortas } from './views/hortas.js';
-import { renderWiki } from './views/wiki.js';
-import { renderForum } from './views/forum.js';
-import { renderStats } from './views/stats.js';
-import { renderDefs } from './views/defs.js';
-import { pedirPermissaoNotificacao, agendarVerificacaoDiaria, verificarNotificacoes } from './notifications.js';
+import { initDB, DB, STORES } from './db.js';
+import { ensureWikiSeed } from './seed.js';
+import { escapeHTML, showToast } from './utils.js';
 
-// Globais para acesso via HTML (onclick)
-window.openModal = openModal;
-window.closeModal = closeModal;
+const CHANNELS = {
+  hoje: { title: 'Hoje', subtitle: 'A tua fila rápida de trabalho', icon: '☀️', description: 'Nenhuma tarefa pendente por agora.' },
+  hortas: { title: 'Hortas', subtitle: 'Zonas e canteiros', icon: '🌿', description: 'Ainda não existem hortas configuradas.' },
+  tarefas: { title: 'Tarefas', subtitle: 'Rega, adubo e intervenções', icon: '✓', description: 'Nenhuma tarefa registada.' },
+  historico: { title: 'Histórico', subtitle: 'Atividades da tua horta', icon: '🕘', description: 'O histórico aparecerá depois da primeira intervenção.' },
+  wiki: { title: 'Wiki', subtitle: 'Biblioteca botânica', icon: '📖', description: '' },
+  backup: { title: 'Backup', subtitle: 'Exportar e restaurar dados', icon: '💾', description: 'A infraestrutura de backup está preparada para o próximo passo.' }
+};
 
-// Sistema de tratamento de erros visual
-window.showError = (err, view = '') => {
-  const stack = err.stack || '';
-  const match = stack.match(/at.*? \((.+?):(\d+):(\d+)\)/) || stack.match(/@(.+?):(\d+):(\d+)/);
-  
-  let file = 'desconhecido';
-  let line = '?';
-  let col = '?';
-  
-  if (match) {
-    file = match[1].split('/').pop();
-    line = match[2];
-    col = match[3];
-  }
+const app = document.querySelector('#app');
+const drawer = document.querySelector('#app-drawer');
+const channelTitle = document.querySelector('#channel-title');
+const channelSubtitle = document.querySelector('#channel-subtitle');
 
-  const modal = document.createElement('dialog');
-  modal.style.cssText = 'max-width:90vw;padding:0;border:none;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.3);z-index:9999';
-  modal.innerHTML = `
-    <div class="modal-head" style="background:#d73a49;color:#fff">
-      <span>💥 Erro em ${view}</span>
-      <button class="close-btn" onclick="this.closest('dialog').close()">×</button>
-    </div>
-    <div class="modal-body" style="font-family:monospace;font-size:13px">
-      <p style="color:#d73a49;font-weight:600;margin:0 0 8px">${err.message}</p>
-      <p class="muted" style="margin:0 0 12px">Ficheiro: ${file} | Linha: ${line} | Col: ${col}</p>
-      <details>
-        <summary style="cursor:pointer;margin-bottom:8px">Ver stack completo</summary>
-        <pre style="background:#f6f8fa;padding:8px;border-radius:6px;overflow:auto;max-height:200px;margin:0">${stack}</pre>
-      </details>
-      <button class="btn btn-block" style="margin-top:12px" onclick="location.reload()">Recarregar App</button>
+function renderEmpty(channel) {
+  return `
+    <div class="card">
+      <div class="empty-state">
+        <div>
+          <span class="empty-state__icon">${channel.icon}</span>
+          <strong>${escapeHTML(channel.description)}</strong>
+        </div>
+      </div>
     </div>
   `;
-  document.body.appendChild(modal);
-  modal.showModal();
-  modal.addEventListener('close', () => modal.remove());
-};
-
-const views = {
-  home: renderHome,
-  hortas: renderHortas,
-  wiki: renderWiki,
-  forum: renderForum,
-  stats: renderStats,
-  defs: renderDefs
-};
-
-const app = $('#app');
-const tabs = $$('.tab');
-let currentView = 'home';
-
-// Atualiza o contador de notificações na aba Hortas
-window.updateNotificationBadge = async () => {
-  try {
-    const [plantios, wiki] = await Promise.all([DB.getAll('plantios'), DB.getAll('wiki')]);
-    const comSede = plantios.filter(p => {
-      const planta = wiki.find(w => w.id === p.planta_id);
-      if (!planta || p.status === 'colhido') return false;
-      const ultimaRega = p.ultima_rega || p.data_plantio;
-      const diasSemRega = Math.floor((Date.now() - ultimaRega) / 86400000);
-      if (planta.rega === 'diária' && diasSemRega >= 1) return true;
-      if (planta.rega === 'semanal' && diasSemRega >= 7) return true;
-      if (planta.rega === 'quinzenal' && diasSemRega >= 14) return true;
-      return false;
-    }).length;
-
-    const tabHortas = document.querySelector('.tab[data-view="hortas"]');
-    if (tabHortas) {
-      let badge = tabHortas.querySelector('.notif-badge');
-      if (comSede > 0) {
-        if (!badge) {
-          badge = document.createElement('span');
-          badge.className = 'notif-badge';
-          badge.style.cssText = 'position:absolute;top:4px;right:4px;background:#2196F3;color:#fff;border-radius:10px;padding:2px 6px;font-size:10px;font-weight:600';
-          tabHortas.style.position = 'relative';
-          tabHortas.appendChild(badge);
-        }
-        badge.textContent = comSede;
-      } else if (badge) {
-        badge.remove();
-      }
-    }
-  } catch (e) {
-    console.warn('Erro ao atualizar badge:', e);
-  }
-};
-
-// Navegação entre views
-async function navigate(view) {
-  try {
-    const render = views[view] || views.home; 
-    app.innerHTML = await render(); 
-  } catch (err) {
-    console.error('Erro ao renderizar view:', err);
-    window.showError(err, view);
-    app.innerHTML = `<div class="card"><h2>Erro</h2><p class="muted">Ver detalhes acima</p></div>`;
-  } finally {
-    tabs.forEach(t => t.classList.toggle('active', t.dataset.view === view));
-    currentView = view;
-    localStorage.setItem('raizdigital.view', view);
-    updateNotificationBadge();
-  }
 }
 
-window.navigate = navigate;
+async function renderWiki() {
+  const plants = await DB.getAll(STORES.WIKI);
+  const cards = plants.map(plant => `
+    <article class="card">
+      <h2>${escapeHTML(plant.nome)}</h2>
+      <p class="muted"><em>${escapeHTML(plant.nomeCientifico)}</em></p>
+      <p class="muted">${escapeHTML(plant.categoria)} · ${escapeHTML(plant.ciclo)}</p>
+    </article>
+  `).join('');
 
-// Event Listeners das Tabs
-tabs.forEach(tab => {
-  tab.addEventListener('click', () => navigate(tab.dataset.view));
-});
-
-// Gestão de Temas
-function applyTheme() {
-  const theme = localStorage.getItem('raizdigital.theme') || 'light';
-  document.body.classList.toggle('dark', theme === 'dark');
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.content = theme === 'dark'? '#0d1117' : '#f6f8fa';
+  return `
+    <div class="status-row" aria-label="Resumo da Wiki">
+      <div class="status-chip"><strong>${plants.length}</strong><span>plantas</span></div>
+      <div class="status-chip"><strong>PT</strong><span>clima Ibérico</span></div>
+      <div class="status-chip"><strong>1.0</strong><span>seed inicial</span></div>
+    </div>
+    ${cards}
+  `;
 }
 
-window.toggleTheme = () => {
-  const isDark = document.body.classList.toggle('dark');
-  localStorage.setItem('raizdigital.theme', isDark? 'dark' : 'light');
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.content = isDark? '#0d1117' : '#f6f8fa';
-};
+async function navigate(channelName) {
+  const channel = CHANNELS[channelName] || CHANNELS.hoje;
+  channelTitle.textContent = channel.title;
+  channelSubtitle.textContent = channel.subtitle;
 
-// Captura de erros globais
-window.addEventListener('error', e => {
-  window.showError(e.error || new Error(e.message), 'global');
-});
+  document.querySelectorAll('[data-nav]').forEach(button => {
+    button.classList.toggle('active', button.dataset.nav === channelName);
+  });
 
-window.addEventListener('unhandledrejection', e => {
-  window.showError(new Error(e.reason), 'promise');
-});
+  app.innerHTML = channelName === 'wiki' ? await renderWiki() : renderEmpty(channel);
+  localStorage.setItem('raizdigital.channel', channelName);
+  closeDrawer();
+}
 
-// Inicialização da App
-document.addEventListener('DOMContentLoaded', async () => {
+function openDrawer() {
+  drawer.classList.add('open');
+  document.querySelector('#channel-menu')?.setAttribute('aria-expanded', 'true');
+}
+
+function closeDrawer() {
+  drawer.classList.remove('open');
+  document.querySelector('#channel-menu')?.setAttribute('aria-expanded', 'false');
+}
+
+async function init() {
   try {
     await initDB();
-    applyTheme();
-    
-    // Carrega a última view ou a home por defeito
-    const lastView = localStorage.getItem('raizdigital.view') || 'home';
-    await navigate(lastView);
+    const seeded = await ensureWikiSeed();
+    if (seeded) showToast('Wiki inicial preparada');
 
-    if (await pedirPermissaoNotificacao()) {
-      agendarVerificacaoDiaria();
-      verificarNotificacoes();
+    document.querySelectorAll('[data-nav]').forEach(button => {
+      button.addEventListener('click', () => navigate(button.dataset.nav));
+    });
+
+    document.querySelector('#channel-menu').addEventListener('click', openDrawer);
+    document.querySelector('#drawer-close').addEventListener('click', closeDrawer);
+
+    const channel = localStorage.getItem('raizdigital.channel') || 'hoje';
+    await navigate(CHANNELS[channel] ? channel : 'hoje');
+
+    if ('serviceWorker' in navigator) {
+      await navigator.serviceWorker.register('./sw.js');
     }
-  } catch (err) {
-    console.error('Erro ao iniciar:', err);
-    window.showError(err, 'init');
-    document.getElementById('app').innerHTML = `
+  } catch (error) {
+    console.error(error);
+    app.innerHTML = `
       <div class="card">
-        <h2>💥 Erro Crítico</h2>
-        <p class="muted">Não consegui iniciar a base de dados.</p>
-        <button class="btn btn-block" onclick="location.reload()">Tentar Novamente</button>
+        <h2>Não foi possível iniciar a aplicação</h2>
+        <p class="muted">${escapeHTML(error instanceof Error ? error.message : 'Erro desconhecido')}</p>
       </div>
     `;
   }
-});
-
-// Service Worker
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js');
-  });
 }
+
+init();
