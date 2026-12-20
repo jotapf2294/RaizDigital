@@ -1,4 +1,4 @@
-const CACHE_NAME = 'raizdigital-v11';
+const CACHE_NAME = 'raizdigital-v13';
 const PRECACHE = [
   './',
   './index.html',
@@ -15,6 +15,8 @@ const PRECACHE = [
   './js/views/lunar.js',
   './js/views/library.js',
   './js/views/tasks.js',
+  './js/backup.js',
+  './js/views/backup.js',
   './icons/icon-192.svg',
   './icons/icon-512.svg'
 ];

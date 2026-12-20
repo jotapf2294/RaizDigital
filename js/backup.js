@@ -1,0 +1,244 @@
+import { DB, DB_VERSION, STORES, initDB } from './db.js';
+
+const FORMAT = 'raizdigital-full-backup';
+const FORMAT_VERSION = 1;
+const TAG = '__raizdigitalBackupType';
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(value) {
+  if (typeof value !== 'string' || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) {
+    throw new Error('O backup contém um anexo codificado de forma inválida.');
+  }
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function encodeValue(value, seen = new WeakSet()) {
+  if (value === undefined) return { [TAG]: 'undefined' };
+  if (typeof value === 'bigint') return { [TAG]: 'bigint', value: value.toString() };
+  if (typeof value === 'number' && !Number.isFinite(value)) return { [TAG]: 'number', value: String(value) };
+  if (typeof value === 'symbol' || typeof value === 'function') {
+    throw new Error('Há um valor que não pode ser incluído num backup JSON.');
+  }
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) throw new Error('Foi encontrado um ciclo de dados que não pode ser serializado para JSON.');
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) throw new Error('Foi encontrada uma data inválida nos dados locais.');
+    return { [TAG]: 'date', value: value.toISOString() };
+  }
+  if (typeof Blob !== 'undefined' && value instanceof Blob) {
+    const bytes = new Uint8Array(await value.arrayBuffer());
+    const file = typeof File !== 'undefined' && value instanceof File;
+    return {
+      [TAG]: file ? 'file' : 'blob',
+      type: value.type,
+      base64: bytesToBase64(bytes),
+      ...(file ? { name: value.name, lastModified: value.lastModified } : {})
+    };
+  }
+  if (value instanceof ArrayBuffer) {
+    return { [TAG]: 'arraybuffer', base64: bytesToBase64(new Uint8Array(value)) };
+  }
+  if (ArrayBuffer.isView(value)) {
+    const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    return { [TAG]: 'typedarray', type: value.constructor.name, base64: bytesToBase64(bytes) };
+  }
+
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const encoded = [];
+      for (const item of value) encoded.push(await encodeValue(item, seen));
+      return encoded;
+    }
+    if (value instanceof Map) {
+      const entries = [];
+      for (const [key, item] of value.entries()) entries.push([await encodeValue(key, seen), await encodeValue(item, seen)]);
+      return { [TAG]: 'map', entries };
+    }
+    if (value instanceof Set) {
+      const values = [];
+      for (const item of value.values()) values.push(await encodeValue(item, seen));
+      return { [TAG]: 'set', values };
+    }
+    const entries = [];
+    for (const [key, item] of Object.entries(value)) entries.push([key, await encodeValue(item, seen)]);
+    return Object.fromEntries(entries);
+  } finally {
+    seen.delete(value);
+  }
+}
+
+async function decodeValue(value) {
+  if (Array.isArray(value)) return Promise.all(value.map(decodeValue));
+  if (!value || typeof value !== 'object') return value;
+  const type = value[TAG];
+  if (type === 'undefined') return undefined;
+  if (type === 'bigint') return BigInt(value.value);
+  if (type === 'number') {
+    if (value.value === 'NaN') return Number.NaN;
+    if (value.value === 'Infinity') return Number.POSITIVE_INFINITY;
+    if (value.value === '-Infinity') return Number.NEGATIVE_INFINITY;
+    throw new Error('O backup contém um valor numérico inválido.');
+  }
+  if (type === 'date') {
+    const date = new Date(value.value);
+    if (Number.isNaN(date.getTime())) throw new Error('O backup contém uma data inválida.');
+    return date;
+  }
+  if (type === 'blob' || type === 'file') {
+    const bytes = base64ToBytes(value.base64);
+    if (type === 'file' && typeof File !== 'undefined') {
+      return new File([bytes], value.name || 'ficheiro', { type: value.type || '', lastModified: Number(value.lastModified) || 0 });
+    }
+    return new Blob([bytes], { type: value.type || '' });
+  }
+  if (type === 'arraybuffer') return base64ToBytes(value.base64).buffer;
+  if (type === 'typedarray') {
+    const bytes = base64ToBytes(value.base64);
+    const constructors = {
+      Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array,
+      Int32Array, Uint32Array, Float32Array, Float64Array, DataView,
+      ...(typeof BigInt64Array !== 'undefined' ? { BigInt64Array } : {}),
+      ...(typeof BigUint64Array !== 'undefined' ? { BigUint64Array } : {})
+    };
+    const Constructor = constructors[value.type];
+    if (!Constructor) throw new Error(`O backup contém um tipo de dados não suportado: ${value.type}.`);
+    const copy = bytes.slice().buffer;
+    return value.type === 'DataView' ? new DataView(copy) : new Constructor(copy);
+  }
+  if (type === 'map') {
+    if (!Array.isArray(value.entries)) throw new Error('O backup contém um mapa inválido.');
+    const entries = await Promise.all(value.entries.map(async ([key, item]) => [await decodeValue(key), await decodeValue(item)]));
+    return new Map(entries);
+  }
+  if (type === 'set') {
+    if (!Array.isArray(value.values)) throw new Error('O backup contém um conjunto inválido.');
+    return new Set(await Promise.all(value.values.map(decodeValue)));
+  }
+  const entries = await Promise.all(Object.entries(value).map(async ([key, item]) => [key, await decodeValue(item)]));
+  return Object.fromEntries(entries);
+}
+
+function canonicalise(value) {
+  if (Array.isArray(value)) return value.map(canonicalise);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalise(value[key])]));
+}
+
+async function sha256(value) {
+  if (!globalThis.crypto?.subtle) throw new Error('Este navegador não disponibiliza verificação SHA-256 segura.');
+  const bytes = new TextEncoder().encode(JSON.stringify(canonicalise(value)));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function backupFileName(date = new Date()) {
+  const stamp = date.toISOString().replace(/[:.]/g, '-');
+  return `raizdigital-backup-${stamp}.json`;
+}
+
+function withoutChecksum(backup) {
+  return Object.fromEntries(Object.entries(backup).filter(([key]) => key !== 'checksum'));
+}
+
+export async function createBackup() {
+  await initDB();
+  const source = await DB.getAllStores(Object.values(STORES));
+  const stores = {};
+  for (const storeName of Object.values(STORES)) {
+    stores[storeName] = await Promise.all(source[storeName].map(record => encodeValue(record)));
+  }
+
+  const exportedAt = new Date().toISOString();
+  const backup = {
+    format: FORMAT,
+    formatVersion: FORMAT_VERSION,
+    schemaVersion: DB_VERSION,
+    exportedAt,
+    stores
+  };
+  backup.checksum = { algorithm: 'SHA-256', value: await sha256(backup) };
+
+  return {
+    blob: new Blob([JSON.stringify(backup)], { type: 'application/json' }),
+    fileName: backupFileName(new Date(exportedAt)),
+    exportedAt,
+    storeCounts: Object.fromEntries(Object.values(STORES).map(name => [name, stores[name].length])),
+    totalRecords: Object.values(stores).reduce((total, records) => total + records.length, 0)
+  };
+}
+
+export async function parseBackup(text) {
+  let backup;
+  try {
+    backup = JSON.parse(text);
+  } catch {
+    throw new Error('O ficheiro não contém um JSON válido.');
+  }
+  if (!backup || Array.isArray(backup) || typeof backup !== 'object') throw new Error('A estrutura do backup é inválida.');
+  if (backup.format !== FORMAT || backup.formatVersion !== FORMAT_VERSION) {
+    throw new Error('Formato de backup não reconhecido ou versão não suportada.');
+  }
+  if (!Number.isInteger(backup.schemaVersion) || backup.schemaVersion < 1 || backup.schemaVersion > DB_VERSION) {
+    throw new Error(`Versão de dados não suportada por esta aplicação (backup ${backup.schemaVersion ?? 'desconhecida'}, aplicação ${DB_VERSION}).`);
+  }
+  if (!Number.isFinite(Date.parse(backup.exportedAt))) throw new Error('A data de criação do backup é inválida.');
+  if (backup.checksum?.algorithm !== 'SHA-256' || !/^[a-f0-9]{64}$/i.test(backup.checksum.value || '')) {
+    throw new Error('O backup não contém uma assinatura de integridade válida.');
+  }
+
+  const storeNames = Object.values(STORES).sort();
+  const backupStoreNames = Object.keys(backup.stores || {}).sort();
+  if (storeNames.length !== backupStoreNames.length || storeNames.some((name, index) => name !== backupStoreNames[index])) {
+    throw new Error('O backup não contém exatamente todas as áreas de dados desta aplicação.');
+  }
+  const expectedChecksum = await sha256(withoutChecksum(backup));
+  if (expectedChecksum !== backup.checksum.value.toLowerCase()) {
+    throw new Error('A verificação de integridade falhou. O ficheiro pode estar incompleto ou alterado; nenhum dado foi importado.');
+  }
+
+  const stores = {};
+  for (const storeName of storeNames) {
+    if (!Array.isArray(backup.stores[storeName])) throw new Error(`A lista de dados “${storeName}” está inválida.`);
+    stores[storeName] = await Promise.all(backup.stores[storeName].map(decodeValue));
+    const ids = new Set();
+    stores[storeName].forEach(record => {
+      if (!record || Array.isArray(record) || typeof record !== 'object' || record.id === null || record.id === undefined
+        || !['string', 'number'].includes(typeof record.id)) {
+        throw new Error(`Foi encontrado um registo inválido na área “${storeName}”.`);
+      }
+      const key = `${typeof record.id}:${record.id}`;
+      if (ids.has(key)) throw new Error(`O backup contém IDs repetidos na área “${storeName}”.`);
+      ids.add(key);
+      if (storeName === STORES.ATTACHMENTS && !(record.blob instanceof Blob)) {
+        throw new Error('Um anexo do backup não contém os seus dados binários.');
+      }
+    });
+  }
+
+  return {
+    exportedAt: backup.exportedAt,
+    schemaVersion: backup.schemaVersion,
+    stores,
+    storeCounts: Object.fromEntries(storeNames.map(name => [name, stores[name].length])),
+    totalRecords: Object.values(stores).reduce((total, records) => total + records.length, 0)
+  };
+}
+
+export async function restoreBackup(backup, mode) {
+  if (!backup?.stores || !['merge', 'replace'].includes(mode)) throw new Error('Modo de restauro inválido.');
+  await initDB();
+  await DB.restoreAllStores(backup.stores, mode === 'replace');
+}

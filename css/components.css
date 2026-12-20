@@ -986,6 +986,176 @@
   font-size: 12px;
 }
 
+.backup-view {
+  width: min(100%, 1120px);
+  margin: 0 auto;
+}
+
+.backup-warning {
+  margin-bottom: 12px;
+  border-left: 3px solid var(--warning);
+  border-radius: 5px;
+  background: rgba(240, 178, 50, 0.08);
+  padding: 14px 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.backup-warning strong {
+  color: var(--text);
+}
+
+.backup-warning p {
+  margin: 5px 0 0;
+  line-height: 1.5;
+}
+
+.backup-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.backup-section-heading h3,
+.backup-guidance h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.backup-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.backup-stores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.backup-store {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--elevated);
+  padding: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.backup-store strong {
+  color: var(--text);
+}
+
+.backup-inventory > p,
+.backup-guidance > p {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.backup-form {
+  display: grid;
+  gap: 12px;
+}
+
+.backup-mode-help {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.backup-status {
+  margin: 0;
+  border-radius: 7px;
+  background: var(--elevated);
+  padding: 10px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.backup-status--success {
+  color: #61d995;
+}
+
+.backup-status--error {
+  color: #ff8b8e;
+}
+
+.backup-preview {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+
+.backup-preview[hidden] {
+  display: none;
+}
+
+.backup-preview > p {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.backup-integrity {
+  flex: 0 0 auto;
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.backup-safety {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(88, 101, 242, 0.06);
+  padding: 14px;
+}
+
+.backup-safety p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.backup-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.backup-confirm input {
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  accent-color: var(--primary);
+}
+
+.backup-guidance .eyebrow {
+  margin-bottom: 6px !important;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .app-dialog {
   width: min(760px, calc(100vw - 24px));
   max-width: 760px;
