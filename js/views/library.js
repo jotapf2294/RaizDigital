@@ -177,7 +177,7 @@ export async function renderLibrary(root) {
 
   async function deleteNote(note) {
     const noteAttachments = attachments.filter(file => file.noteId === note.id);
-    if (!confirm(`Apagar o tópico “${note.title}” e os ${noteAttachments.length} ficheiro(s) anexado(s)? Esta ação é irreversível.`)) return;
+    if (!confirm(`Apagar o tópico “${note.title}” e os ${noteAttachments.length} ficheiro(s) anexado(s)? Poderão ser recuperados pela Lixeira durante 30 dias.`)) return;
     await DB.deleteBatch([
       { store: STORES.NOTES, id: note.id },
       ...noteAttachments.map(file => ({ store: STORES.ATTACHMENTS, id: file.id }))

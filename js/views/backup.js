@@ -1,5 +1,10 @@
 import { DB, STORES } from '../db.js';
-import { createBackup, parseBackup, restoreBackup } from '../backup.js';
+import { createBackup, createEncryptedBackup, parseBackup, restoreBackup } from '../backup.js';
+import {
+  markBackupExported,
+  requestBackupNotificationPermission,
+  updateBackupReminderSettings
+} from '../backup-reminders.js';
 import { escapeHTML, showToast } from '../utils.js';
 
 const STORE_LABELS = {
@@ -12,7 +17,12 @@ const STORE_LABELS = {
   [STORES.INTERVENTIONS]: 'Intervenções',
   [STORES.HISTORY]: 'Histórico',
   [STORES.NOTES]: 'Caderno',
-  [STORES.ATTACHMENTS]: 'Anexos'
+  [STORES.ATTACHMENTS]: 'Anexos',
+  [STORES.TRASH]: 'Lixeira',
+  [STORES.PEST_LOGS]: 'Diário de pragas',
+  [STORES.HARVESTS]: 'Colheitas',
+  [STORES.INVENTORY]: 'Inventário',
+  [STORES.SOIL_LOGS]: 'Registos do solo'
 };
 
 function download(blob, fileName) {
@@ -66,15 +76,33 @@ export async function renderBackup(root) {
         <strong>O backup fica sob o teu controlo.</strong>
         <p>A aplicação guarda os dados neste dispositivo; não existe cópia automática na nuvem. Exporta regularmente e guarda o ficheiro JSON noutro local, como um disco externo ou serviço de armazenamento.</p>
       </aside>
+      <article class="card backup-protection-settings">
+        <section>
+          <div class="backup-section-heading"><div><p class="eyebrow">BACKUP PROTEGIDO</p><h3>Exportar com palavra-passe</h3></div></div>
+          <div class="backup-form">
+            <label class="form-field"><span>Palavra-passe (mínimo 12 caracteres)</span><input id="backup-export-password" type="password" autocomplete="new-password" minlength="12"></label>
+            <label class="form-field"><span>Confirmar palavra-passe</span><input id="backup-export-password-confirm" type="password" autocomplete="new-password" minlength="12"></label>
+            <button class="button button-secondary" type="button" data-action="export-encrypted-backup">Exportar backup encriptado</button>
+            <p class="muted">AES-GCM protege o conteúdo no ficheiro. A palavra-passe não é guardada; se a perderes, não será possível recuperar este backup.</p>
+          </div>
+        </section>
+        <section>
+          <div class="backup-section-heading"><div><p class="eyebrow">LEMBRETE SEMANAL</p><h3>Notificações de backup</h3></div></div>
+          <p class="muted">A aplicação mostra um lembrete semanal. A notificação do navegador é opcional e só pode aparecer quando abres ou regressas à app; não há alertas garantidos com a app fechada.</p>
+          <button class="button button-secondary" type="button" data-action="enable-backup-notifications">Ativar notificações do navegador</button>
+          <p class="backup-notification-status" id="backup-notification-status" role="status"></p>
+        </section>
+      </article>
       <article class="card backup-inventory">
         <div class="backup-section-heading"><div><p class="eyebrow">INCLUÍDO NO FICHEIRO</p><h3>Dados locais abrangidos</h3></div><span class="backup-count">${Object.values(currentCounts).reduce((total, count) => total + count, 0)} registos</span></div>
         ${storeSummary(currentCounts)}
-        <p class="muted">Inclui anexos do Caderno em formato binário, dados da Wiki, hortas, canteiros, cultivos, tarefas, intervenções e histórico. O ficheiro contém uma assinatura SHA-256 para detetar alterações ou corrupção.</p>
+        <p class="muted">Inclui anexos, fotografias do diário de pragas, colheitas, inventário, registos do solo, dados da Wiki, hortas, canteiros, cultivos, tarefas, intervenções, histórico e lixeira. O ficheiro contém uma assinatura SHA-256 para detetar alterações ou corrupção. Também aceita backups JSON não encriptados de versões anteriores.</p>
       </article>
       <article class="card backup-restore">
         <div class="backup-section-heading"><div><p class="eyebrow">IMPORTAR / RESTAURAR</p><h3>Recuperar a partir de um backup</h3></div></div>
         <div class="backup-form">
           <label class="form-field"><span>Ficheiro de backup JSON</span><input id="backup-file" type="file" accept=".json,application/json"></label>
+          <label class="form-field"><span>Palavra-passe do backup (se estiver encriptado)</span><input id="backup-password" type="password" autocomplete="current-password"></label>
           <label class="form-field"><span>Como aplicar</span><select id="backup-mode">
             <option value="merge">Mesclar — importar e atualizar registos com o mesmo ID</option>
             <option value="replace">Substituir — deixar a aplicação igual ao backup</option>
@@ -88,8 +116,8 @@ export async function renderBackup(root) {
           <p id="backup-metadata"></p>
           <div id="backup-import-counts"></div>
           <div class="backup-safety">
-            <div><strong>Protege primeiro os dados que já estão neste dispositivo</strong><p class="muted">Descarrega e guarda esta cópia fora do dispositivo antes de continuar. Só então será possível aplicar o ficheiro selecionado.</p></div>
-            <button class="button button-secondary" type="button" data-action="download-safety">⬇ Descarregar cópia atual</button>
+          <div><strong>Protege primeiro os dados que já estão neste dispositivo</strong><p class="muted" id="backup-safety-description">Descarrega e guarda esta cópia fora do dispositivo antes de continuar. Só então será possível aplicar o ficheiro selecionado.</p></div>
+          <button class="button button-secondary" type="button" data-action="download-safety">⬇ Descarregar cópia atual</button>
             <label class="backup-confirm"><input id="backup-confirm-safety" type="checkbox" disabled> Já guardei a cópia atual noutro local</label>
             <button class="button button-primary" id="backup-apply" type="button" data-action="apply-backup" disabled>Aplicar backup</button>
           </div>
@@ -111,6 +139,9 @@ export async function renderBackup(root) {
   const safetyConfirmation = root.querySelector('#backup-confirm-safety');
   const applyButton = root.querySelector('#backup-apply');
   const modeHelp = root.querySelector('#backup-mode-help');
+  const exportPassword = root.querySelector('#backup-export-password');
+  const exportPasswordConfirm = root.querySelector('#backup-export-password-confirm');
+  const backupPassword = root.querySelector('#backup-password');
 
   function setStatus(message, state = '') {
     status.textContent = message;
@@ -138,6 +169,7 @@ export async function renderBackup(root) {
   modeSelect.addEventListener('change', updateModeHelp);
   fileInput.addEventListener('change', () => {
     resetPreparedBackup();
+    backupPassword.value = '';
     setStatus(fileInput.files.length ? 'Ficheiro selecionado. Valida-o para ver o resumo e preparar a proteção.' : 'Escolhe um ficheiro JSON para verificar antes de importar.');
   });
 
@@ -151,6 +183,7 @@ export async function renderBackup(root) {
         try {
           const backup = await createBackup();
           download(backup.blob, backup.fileName);
+          markBackupExported();
           setStatus(`Download iniciado: ${backup.fileName} · ${backup.totalRecords} registos · ${formatBytes(backup.blob.size)}. Confirma que guardaste o ficheiro.`, 'success');
           showToast('Backup completo preparado para descarregar');
         } catch (error) {
@@ -158,6 +191,45 @@ export async function renderBackup(root) {
           setStatus(error instanceof Error ? error.message : 'Não foi possível criar o backup.', 'error');
         } finally {
           button.disabled = false;
+        }
+        break;
+      }
+      case 'export-encrypted-backup': {
+        const password = exportPassword.value;
+        if (password.length < 12) {
+          setStatus('Usa uma palavra-passe com pelo menos 12 caracteres.', 'error');
+          break;
+        }
+        if (password !== exportPasswordConfirm.value) {
+          setStatus('As palavras-passe não coincidem.', 'error');
+          break;
+        }
+        button.disabled = true;
+        setStatus('A encriptar o backup…');
+        try {
+          const backup = await createEncryptedBackup(password);
+          download(backup.blob, backup.fileName);
+          markBackupExported();
+          exportPassword.value = '';
+          exportPasswordConfirm.value = '';
+          setStatus(`Backup encriptado preparado para descarregar: ${backup.fileName} · ${backup.totalRecords} registos · ${formatBytes(backup.blob.size)}. Guarda a palavra-passe em segurança.`, 'success');
+          showToast('Backup encriptado preparado para descarregar');
+        } catch (error) {
+          console.error(error);
+          setStatus(error instanceof Error ? error.message : 'Não foi possível criar o backup encriptado.', 'error');
+        } finally {
+          button.disabled = false;
+        }
+        break;
+      }
+      case 'enable-backup-notifications': {
+        try {
+          await requestBackupNotificationPermission();
+          updateBackupReminderSettings(root);
+        } catch (error) {
+          console.error(error);
+          const notificationStatus = root.querySelector('#backup-notification-status');
+          notificationStatus.textContent = error instanceof Error ? error.message : 'Não foi possível pedir permissão para notificações.';
         }
         break;
       }
@@ -171,13 +243,18 @@ export async function renderBackup(root) {
         resetPreparedBackup();
         setStatus('A verificar formato, assinatura e conteúdo…');
         try {
-          const validated = await parseBackup(await file.text());
-          const safety = await createBackup();
+          const validated = await parseBackup(await file.text(), backupPassword.value);
+          const safety = validated.encrypted
+            ? await createEncryptedBackup(backupPassword.value)
+            : await createBackup();
           pendingRestore = validated;
           safetyBackup = safety;
           root.querySelector('#backup-metadata').textContent =
-            `Criado em ${formatDate(validated.exportedAt)} · versão de dados ${validated.schemaVersion} · ${validated.totalRecords} registos no total.`;
+            `Criado em ${formatDate(validated.exportedAt)} · versão de dados ${validated.schemaVersion} · ${validated.totalRecords} registos no total${validated.encrypted ? ' · encriptado' : ''}.`;
           root.querySelector('#backup-import-counts').innerHTML = storeSummary(validated.storeCounts);
+          root.querySelector('#backup-safety-description').textContent = validated.encrypted
+            ? 'A cópia atual também será encriptada com a mesma palavra-passe. Descarrega-a e guarda-a fora do dispositivo antes de continuar.'
+            : 'Descarrega e guarda esta cópia fora do dispositivo antes de continuar. Só então será possível aplicar o ficheiro selecionado.';
           preview.hidden = false;
           setStatus(`Ficheiro válido (${formatBytes(file.size)}). A cópia de segurança atual também está pronta.`, 'success');
         } catch (error) {
@@ -191,6 +268,7 @@ export async function renderBackup(root) {
       case 'download-safety':
         if (!safetyBackup) break;
         download(safetyBackup.blob, safetyBackup.fileName);
+        markBackupExported();
         safetyDownloaded = true;
         safetyConfirmation.disabled = false;
         setStatus('Download da cópia atual iniciado. Guarda-o noutro local e confirma abaixo para prosseguir.', 'success');
@@ -205,6 +283,7 @@ export async function renderBackup(root) {
         button.disabled = true;
         try {
           await restoreBackup(pendingRestore, mode);
+          backupPassword.value = '';
           setStatus(mode === 'replace'
             ? 'Restauro concluído. A aplicação vai atualizar para carregar todos os dados restaurados.'
             : 'Mesclagem concluída. A aplicação vai atualizar para carregar todos os dados importados.', 'success');
@@ -225,4 +304,5 @@ export async function renderBackup(root) {
   };
 
   updateModeHelp();
+  updateBackupReminderSettings(root);
 }

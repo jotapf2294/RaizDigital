@@ -243,7 +243,7 @@ export async function renderWiki(root) {
         if (plant) openEditor(plant);
         break;
       case 'delete-plant':
-        if (plant && confirm(`Apagar a ficha de “${plant.nome}”? Esta ação não pode ser desfeita.`)) {
+        if (plant && confirm(`Apagar a ficha de “${plant.nome}”? Poderá ser recuperada pela Lixeira durante 30 dias.`)) {
           try {
             const plantings = await DB.getAll(STORES.PLANTINGS);
             const linked = plantings.filter(item => String(item.wikiId || item.wiki_id || item.planta_id) === String(plant.id));

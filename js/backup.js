@@ -2,7 +2,17 @@ import { DB, DB_VERSION, STORES, initDB } from './db.js';
 
 const FORMAT = 'raizdigital-full-backup';
 const FORMAT_VERSION = 1;
+const ENCRYPTED_FORMAT = 'raizdigital-encrypted-backup';
+const ENCRYPTED_FORMAT_VERSION = 1;
+const PBKDF2_ITERATIONS = 310000;
 const TAG = '__raizdigitalBackupType';
+const STORE_INTRODUCED_IN = Object.freeze({
+  [STORES.TRASH]: 7,
+  [STORES.PEST_LOGS]: 8,
+  [STORES.HARVESTS]: 9,
+  [STORES.INVENTORY]: 9,
+  [STORES.SOIL_LOGS]: 9
+});
 
 function bytesToBase64(bytes) {
   let binary = '';
@@ -149,6 +159,28 @@ function backupFileName(date = new Date()) {
   return `raizdigital-backup-${stamp}.json`;
 }
 
+function encryptedFileName(fileName) {
+  return fileName.replace(/\.json$/i, '-encrypted.json');
+}
+
+async function deriveEncryptionKey(passphrase, salt, usage, iterations = PBKDF2_ITERATIONS) {
+  if (!globalThis.crypto?.subtle) throw new Error('Este navegador não disponibiliza encriptação segura.');
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage]
+  );
+}
+
+function validatePassphrase(passphrase) {
+  if (typeof passphrase !== 'string' || passphrase.length < 12) {
+    throw new Error('Usa uma palavra-passe com pelo menos 12 caracteres.');
+  }
+}
+
 function withoutChecksum(backup) {
   return Object.fromEntries(Object.entries(backup).filter(([key]) => key !== 'checksum'));
 }
@@ -180,12 +212,75 @@ export async function createBackup() {
   };
 }
 
-export async function parseBackup(text) {
+export async function createEncryptedBackup(passphrase) {
+  validatePassphrase(passphrase);
+  if (!globalThis.crypto?.getRandomValues || !globalThis.crypto?.subtle) {
+    throw new Error('Este navegador não disponibiliza encriptação segura.');
+  }
+  const backup = await createBackup();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = new TextEncoder().encode(`${ENCRYPTED_FORMAT}:${ENCRYPTED_FORMAT_VERSION}`);
+  const key = await deriveEncryptionKey(passphrase, salt, 'encrypt');
+  const plaintext = await backup.blob.arrayBuffer();
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, plaintext);
+  const envelope = {
+    format: ENCRYPTED_FORMAT,
+    formatVersion: ENCRYPTED_FORMAT_VERSION,
+    encryption: {
+      algorithm: 'AES-GCM-256',
+      kdf: 'PBKDF2-SHA-256',
+      iterations: PBKDF2_ITERATIONS,
+      salt: bytesToBase64(salt),
+      iv: bytesToBase64(iv)
+    },
+    ciphertext: bytesToBase64(new Uint8Array(ciphertext))
+  };
+  return {
+    blob: new Blob([JSON.stringify(envelope)], { type: 'application/json' }),
+    fileName: encryptedFileName(backup.fileName),
+    exportedAt: backup.exportedAt,
+    storeCounts: backup.storeCounts,
+    totalRecords: backup.totalRecords
+  };
+}
+
+export async function parseBackup(text, passphrase = '') {
   let backup;
   try {
     backup = JSON.parse(text);
   } catch {
     throw new Error('O ficheiro não contém um JSON válido.');
+  }
+  if (!backup || Array.isArray(backup) || typeof backup !== 'object') throw new Error('A estrutura do backup é inválida.');
+  let encrypted = false;
+  if (backup.format === ENCRYPTED_FORMAT) {
+    if (backup.formatVersion !== ENCRYPTED_FORMAT_VERSION
+      || backup.encryption?.algorithm !== 'AES-GCM-256'
+      || backup.encryption?.kdf !== 'PBKDF2-SHA-256'
+      || !Number.isInteger(backup.encryption.iterations)
+      || backup.encryption.iterations < 100000
+      || backup.encryption.iterations > 1000000) {
+      throw new Error('Formato ou parâmetros de encriptação não suportados.');
+    }
+    if (typeof passphrase !== 'string' || !passphrase.length) {
+      throw new Error('Este backup está encriptado. Introduz a palavra-passe para o validar.');
+    }
+    const salt = base64ToBytes(backup.encryption.salt);
+    const iv = base64ToBytes(backup.encryption.iv);
+    const ciphertext = base64ToBytes(backup.ciphertext);
+    if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16) {
+      throw new Error('O backup encriptado está incompleto ou malformado.');
+    }
+    try {
+      const additionalData = new TextEncoder().encode(`${ENCRYPTED_FORMAT}:${ENCRYPTED_FORMAT_VERSION}`);
+      const key = await deriveEncryptionKey(passphrase, salt, 'decrypt', backup.encryption.iterations);
+      const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ciphertext);
+      backup = JSON.parse(new TextDecoder().decode(plaintext));
+      encrypted = true;
+    } catch {
+      throw new Error('Não foi possível desencriptar o backup. Confirma a palavra-passe e a integridade do ficheiro.');
+    }
   }
   if (!backup || Array.isArray(backup) || typeof backup !== 'object') throw new Error('A estrutura do backup é inválida.');
   if (backup.format !== FORMAT || backup.formatVersion !== FORMAT_VERSION) {
@@ -201,8 +296,10 @@ export async function parseBackup(text) {
 
   const storeNames = Object.values(STORES).sort();
   const backupStoreNames = Object.keys(backup.stores || {}).sort();
-  if (storeNames.length !== backupStoreNames.length || storeNames.some((name, index) => name !== backupStoreNames[index])) {
-    throw new Error('O backup não contém exatamente todas as áreas de dados desta aplicação.');
+  const expectedStoreNames = storeNames.filter(name => (STORE_INTRODUCED_IN[name] || 1) <= backup.schemaVersion);
+  if (expectedStoreNames.length !== backupStoreNames.length
+    || expectedStoreNames.some((name, index) => name !== backupStoreNames[index])) {
+    throw new Error('O backup não contém todas as áreas de dados esperadas para a sua versão.');
   }
   const expectedChecksum = await sha256(withoutChecksum(backup));
   if (expectedChecksum !== backup.checksum.value.toLowerCase()) {
@@ -211,6 +308,10 @@ export async function parseBackup(text) {
 
   const stores = {};
   for (const storeName of storeNames) {
+    if (!Object.prototype.hasOwnProperty.call(backup.stores, storeName)) {
+      stores[storeName] = [];
+      continue;
+    }
     if (!Array.isArray(backup.stores[storeName])) throw new Error(`A lista de dados “${storeName}” está inválida.`);
     stores[storeName] = await Promise.all(backup.stores[storeName].map(decodeValue));
     const ids = new Set();
@@ -225,12 +326,17 @@ export async function parseBackup(text) {
       if (storeName === STORES.ATTACHMENTS && !(record.blob instanceof Blob)) {
         throw new Error('Um anexo do backup não contém os seus dados binários.');
       }
+      if (storeName === STORES.PEST_LOGS && (!Array.isArray(record.photos)
+        || record.photos.some(photo => !photo || typeof photo !== 'object' || !(photo.blob instanceof Blob)))) {
+        throw new Error('Um registo de pragas contém uma fotografia inválida.');
+      }
     });
   }
 
   return {
     exportedAt: backup.exportedAt,
     schemaVersion: backup.schemaVersion,
+    encrypted,
     stores,
     storeCounts: Object.fromEntries(storeNames.map(name => [name, stores[name].length])),
     totalRecords: Object.values(stores).reduce((total, records) => total + records.length, 0)
