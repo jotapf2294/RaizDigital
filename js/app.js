@@ -6,6 +6,7 @@ import { renderGardens } from './views/gardens.js';
 import { renderLunarCalendar } from './views/lunar.js';
 import { renderLibrary } from './views/library.js';
 import { renderTasks, renderToday } from './views/tasks.js';
+import { renderBackup } from './views/backup.js';
 
 const CHANNELS = {
   hoje: { title: 'Hoje', subtitle: 'A tua fila rápida de trabalho', icon: '☀️', description: 'Nenhuma tarefa pendente por agora.' },
@@ -15,7 +16,7 @@ const CHANNELS = {
   historico: { title: 'Histórico', subtitle: 'Atividades da tua horta', icon: '🕘', description: 'O histórico aparecerá depois da primeira intervenção.' },
   caderno: { title: 'Caderno', subtitle: 'A tua biblioteca pessoal de informação', icon: '📚', description: '' },
   wiki: { title: 'Wiki', subtitle: 'Biblioteca botânica', icon: '📖', description: '' },
-  backup: { title: 'Backup', subtitle: 'Exportar e restaurar dados', icon: '💾', description: 'A infraestrutura de backup está preparada para o próximo passo.' }
+  backup: { title: 'Backup', subtitle: 'Exportar e restaurar os teus dados', icon: '💾', description: '' }
 };
 
 const app = document.querySelector('#app');
@@ -57,6 +58,8 @@ async function navigate(channelName) {
     await renderTasks(app);
   } else if (channelName === 'hoje') {
     await renderToday(app);
+  } else if (channelName === 'backup') {
+    await renderBackup(app);
   } else {
     app.innerHTML = renderEmpty(channel);
   }

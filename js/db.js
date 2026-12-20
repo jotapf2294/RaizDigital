@@ -79,6 +79,22 @@ export const DB = {
     return execute(storeName, 'readonly', store => store.getAll());
   },
 
+  getAllStores(storeNames = Object.values(STORES)) {
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(storeNames, 'readonly');
+      const records = {};
+      storeNames.forEach(storeName => {
+        const request = transaction.objectStore(storeName).getAll();
+        request.onsuccess = () => {
+          records[storeName] = request.result;
+        };
+        request.onerror = () => reject(request.error);
+      });
+      transaction.oncomplete = () => resolve(records);
+      transaction.onabort = () => reject(transaction.error || new Error('Não foi possível ler os dados locais'));
+    });
+  },
+
   get(storeName, id) {
     return execute(storeName, 'readonly', store => store.get(id));
   },
@@ -124,6 +140,21 @@ export const DB = {
       deletes.forEach(record => transaction.objectStore(record.store).delete(record.id));
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error || new Error('Não foi possível guardar os registos'));
+    });
+  },
+
+  restoreAllStores(records, replace = false) {
+    const storeNames = Object.keys(records);
+    if (!storeNames.length) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(storeNames, 'readwrite');
+      storeNames.forEach(storeName => {
+        const store = transaction.objectStore(storeName);
+        if (replace) store.clear();
+        records[storeName].forEach(record => store.put(record));
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error || new Error('Não foi possível restaurar os dados locais'));
     });
   },
 
