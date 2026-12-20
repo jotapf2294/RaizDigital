@@ -88,7 +88,86 @@ function renderBedForm(garden, bed = null) {
   `;
 }
 
-function renderGardenList(gardens, beds, category, tag, query) {
+function wikiPlantDetails(plant) {
+  if (!plant) return null;
+  const list = value => Array.isArray(value) ? value : typeof value === 'string' ? parseList(value) : [];
+  return {
+    nome: plant.nome || '',
+    nomeCientifico: plant.nomeCientifico || plant.nome_cientifico || '',
+    categoria: plant.categoria || 'Outras',
+    familia: plant.familia || '',
+    ciclo: plant.ciclo || '',
+    epocaSemear: plant.epocaSemear || plant.epoca_sementeira || '',
+    epocaPlantacao: plant.epocaPlantacao || plant.epoca_plantio || '',
+    espacamento: plant.espacamento || '',
+    luz: plant.luz || plant.sol || '',
+    rega: plant.rega || '',
+    solo: plant.solo || '',
+    ph: plant.ph || '',
+    pragas: list(plant.pragas || plant.pragas_comuns),
+    amigos: list(plant.amigos),
+    inimigos: list(plant.inimigos),
+    notas: plant.notas || '',
+    fontes: list(plant.fontes)
+  };
+}
+
+function renderPlantInfo(source) {
+  const plant = wikiPlantDetails(source);
+  if (!plant) return '<p class="muted">A ficha desta planta já não está disponível na Wiki.</p>';
+  const detail = (label, value) => `<div class="wiki-detail"><span>${label}</span><strong>${escapeHTML(value || 'Não indicado')}</strong></div>`;
+  const join = items => items.length ? items.join(', ') : 'Não indicado';
+  return `
+    <div class="plant-info-heading"><p class="eyebrow">${escapeHTML(plant.categoria)} · ${escapeHTML(plant.familia)}</p><h3>${escapeHTML(plant.nome)}</h3><p class="muted"><em>${escapeHTML(plant.nomeCientifico)}</em></p></div>
+    <div class="wiki-details-grid">
+      ${detail('Ciclo', plant.ciclo)}
+      ${detail('Sementeira', plant.epocaSemear)}
+      ${detail('Plantação / transplante', plant.epocaPlantacao)}
+      ${detail('Espaçamento', plant.espacamento)}
+      ${detail('Exposição solar', plant.luz)}
+      ${detail('Rega', plant.rega)}
+      ${detail('Solo', plant.solo)}
+      ${detail('pH', plant.ph)}
+      ${detail('Pragas e doenças', join(plant.pragas))}
+      ${detail('Consociações amigas', join(plant.amigos))}
+      ${detail('Consociações a evitar', join(plant.inimigos))}
+      ${detail('Notas', plant.notas)}
+      ${detail('Fontes', join(plant.fontes))}
+    </div>
+  `;
+}
+
+function dateInputValue(date = new Date()) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+
+function renderPlantingForm(garden, bed, plants) {
+  if (!plants.length) {
+    return `<div class="dialog-heading"><div><p class="eyebrow">${escapeHTML(garden.nome)} · ${escapeHTML(bed.nome)}</p><h2>Associar cultivo</h2></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Fechar">×</button></div><p class="muted">Adiciona primeiro uma planta à Wiki.</p>`;
+  }
+  const sortedPlants = [...plants].sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-PT'));
+  const selected = sortedPlants[0];
+  return `
+    <div class="dialog-heading">
+      <div><p class="eyebrow">${escapeHTML(garden.nome)} · ${escapeHTML(bed.nome)}</p><h2>Associar cultivo</h2></div>
+      <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fechar">×</button>
+    </div>
+    <form class="planting-form" data-garden-id="${escapeHTML(garden.id)}" data-bed-id="${escapeHTML(bed.id)}">
+      <label class="form-field"><span>Planta da Wiki</span><select name="wikiId" required>${sortedPlants.map(plant => `<option value="${escapeHTML(plant.id)}">${escapeHTML(plant.nome)}${plant.nomeCientifico ? ` · ${escapeHTML(plant.nomeCientifico)}` : ''}</option>`).join('')}</select></label>
+      <div class="planting-preview" id="planting-preview">${renderPlantInfo(selected)}</div>
+      <div class="wiki-form-grid planting-fields">
+        <label class="form-field"><span>Data de plantação</span><input name="plantedAt" type="date" value="${dateInputValue()}" required></label>
+        <label class="form-field"><span>Quantidade</span><input name="quantity" type="number" min="1" step="1" value="1" required></label>
+      </div>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" data-action="close-dialog">Cancelar</button>
+        <button class="button button-primary" type="submit">Guardar cultivo</button>
+      </div>
+    </form>
+  `;
+}
+
+function renderGardenList(gardens, beds, plantings, wikiPlants, category, tag, query) {
   const filtered = gardens.map(normaliseGarden).filter(garden => {
     if (category && garden.category !== category) return false;
     const gardenBeds = beds.filter(bed => String(bed.gardenId || bed.garden_id) === String(garden.id)).map(normaliseBed);
@@ -118,7 +197,10 @@ function renderGardenList(gardens, beds, category, tag, query) {
           <article class="garden-card card">
             <header class="garden-card__heading">
               <div><h3>${escapeHTML(garden.nome)}</h3><p class="muted">${garden.areaM2 ? `${escapeHTML(garden.areaM2)} m² · ` : ''}${escapeHTML(garden.exposure || 'Exposição por definir')}</p></div>
-              <button class="button button-quiet" type="button" data-action="edit-garden" data-id="${escapeHTML(garden.id)}">Editar horta</button>
+              <div class="garden-actions">
+                <button class="button button-quiet" type="button" data-action="edit-garden" data-id="${escapeHTML(garden.id)}">Editar</button>
+                <button class="button button-quiet button-danger" type="button" data-action="delete-garden" data-id="${escapeHTML(garden.id)}">Apagar</button>
+              </div>
             </header>
             <div class="garden-facts">
               <div><span>Solo / substrato</span><strong>${escapeHTML(garden.soil || 'Por definir')}</strong></div>
@@ -129,8 +211,25 @@ function renderGardenList(gardens, beds, category, tag, query) {
               <div class="bed-section__heading"><h4>Canteiros</h4><button class="button button-secondary" type="button" data-action="new-bed" data-garden-id="${escapeHTML(garden.id)}">＋ Adicionar</button></div>
               ${gardenBeds.length ? `<div class="bed-list">${gardenBeds.map(bed => `
                 <div class="bed-row">
-                  <div><strong>${escapeHTML(bed.nome)}</strong><span>${escapeHTML(bed.category)}${bed.areaM2 ? ` · ${escapeHTML(bed.areaM2)} m²` : ''}</span><div class="tag-list">${renderTags(bed.tags)}</div></div>
+                  <div class="bed-row__content">
+                    <strong>${escapeHTML(bed.nome)}</strong><span>${escapeHTML(bed.category)}${bed.areaM2 ? ` · ${escapeHTML(bed.areaM2)} m²` : ''}</span>
+                    <div class="tag-list">${renderTags(bed.tags)}</div>
+                    <div class="bed-plantings">
+                      ${plantings.filter(planting => String(planting.bedId || planting.bed_id) === String(bed.id)).map(planting => {
+                        const wikiPlant = wikiPlants.find(plant => String(plant.id) === String(planting.wikiId || planting.wiki_id || planting.planta_id));
+                        const plantName = wikiPlant?.nome || planting.plantName || planting.nome_planta || 'Planta sem ficha';
+                        return `<div class="bed-planting">
+                          <div><strong>${escapeHTML(plantName)}</strong><span>${escapeHTML(planting.status || 'Ativo')}${planting.plantedAt ? ` · plantado ${escapeHTML(new Date(planting.plantedAt).toLocaleDateString('pt-PT'))}` : ''}${planting.quantity ? ` · qtd. ${escapeHTML(planting.quantity)}` : ''}</span></div>
+                          <div class="bed-row__actions">
+                            <button class="button button-quiet" type="button" data-action="show-wiki-plant" data-wiki-id="${escapeHTML(planting.wikiId || planting.wiki_id || planting.planta_id || '')}">Ficha Wiki</button>
+                            <button class="button button-quiet button-danger" type="button" data-action="delete-planting" data-id="${escapeHTML(planting.id)}">Remover</button>
+                          </div>
+                        </div>`;
+                      }).join('')}
+                    </div>
+                  </div>
                   <div class="bed-row__actions">
+                    <button class="button button-secondary" type="button" data-action="add-plant" data-bed-id="${escapeHTML(bed.id)}" data-garden-id="${escapeHTML(garden.id)}">＋ Planta</button>
                     <button class="button button-quiet" type="button" data-action="edit-bed" data-id="${escapeHTML(bed.id)}">Editar</button>
                     <button class="button button-quiet button-danger" type="button" data-action="delete-bed" data-id="${escapeHTML(bed.id)}">Apagar</button>
                   </div>
@@ -147,6 +246,8 @@ function renderGardenList(gardens, beds, category, tag, query) {
 export async function renderGardens(root) {
   let gardens = await DB.getAll(STORES.GARDENS);
   let beds = await DB.getAll(STORES.BEDS);
+  let plantings = await DB.getAll(STORES.PLANTINGS);
+  let wikiPlants = await DB.getAll(STORES.WIKI);
   root.innerHTML = `
     <section class="gardens-view">
       <div class="view-heading">
@@ -173,13 +274,16 @@ export async function renderGardens(root) {
 
   function populateFilters() {
     const categories = [...new Set(gardens.map(garden => normaliseGarden(garden).category))].sort((a, b) => a.localeCompare(b, 'pt-PT'));
-    const tags = [...new Set(gardens.flatMap(garden => normaliseGarden(garden).tags))].sort((a, b) => a.localeCompare(b, 'pt-PT'));
+    const tags = [...new Set([
+      ...gardens.flatMap(garden => normaliseGarden(garden).tags),
+      ...beds.flatMap(bed => normaliseBed(bed).tags)
+    ])].sort((a, b) => a.localeCompare(b, 'pt-PT'));
     categoryFilter.innerHTML = '<option value="">Todas</option>' + categories.map(value => `<option value="${escapeHTML(value)}">${escapeHTML(value)}</option>`).join('');
     tagFilter.innerHTML = '<option value="">Todas</option>' + tags.map(value => `<option value="${escapeHTML(value)}">${escapeHTML(value)}</option>`).join('');
   }
 
   function refreshList() {
-    list.innerHTML = renderGardenList(gardens, beds, categoryFilter.value, tagFilter.value, search.value.trim().toLocaleLowerCase('pt-PT'));
+    list.innerHTML = renderGardenList(gardens, beds, plantings, wikiPlants, categoryFilter.value, tagFilter.value, search.value.trim().toLocaleLowerCase('pt-PT'));
     root.querySelector('#garden-count').textContent = `${gardens.length} hortas`;
   }
 
@@ -193,11 +297,83 @@ export async function renderGardens(root) {
     if (!dialog.open) dialog.showModal();
   }
 
+  function openPlantingEditor(garden, bed) {
+    dialogContent.innerHTML = renderPlantingForm(normaliseGarden(garden), normaliseBed(bed), wikiPlants);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function relatedToBeds(record, bedIds, gardenId, plantingIds, includeGarden) {
+    const recordGardenId = record.gardenId || record.garden_id;
+    const recordBedId = record.bedId || record.bed_id;
+    const recordPlantingId = record.plantingId || record.planting_id;
+    return (includeGarden && recordGardenId && String(recordGardenId) === String(gardenId))
+      || (recordBedId && bedIds.has(String(recordBedId)))
+      || (recordPlantingId && plantingIds.has(String(recordPlantingId)));
+  }
+
+  async function deleteGardenBranch(garden, branchBeds, includeGarden) {
+    const bedIds = new Set(branchBeds.map(bed => String(bed.id)));
+    const linkedPlantings = plantings.filter(item => {
+      const itemGardenId = item.gardenId || item.garden_id;
+      const itemBedId = item.bedId || item.bed_id;
+      return (includeGarden && itemGardenId && String(itemGardenId) === String(garden.id))
+        || (itemBedId && bedIds.has(String(itemBedId)));
+    });
+    const plantingIds = new Set(linkedPlantings.map(item => String(item.id)));
+    const [tasks, interventions, history] = await Promise.all([
+      DB.getAll(STORES.TASKS),
+      DB.getAll(STORES.INTERVENTIONS),
+      DB.getAll(STORES.HISTORY)
+    ]);
+    const relatedTasks = tasks.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
+    const relatedInterventions = interventions.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
+    const relatedHistory = history.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
+    const scope = includeGarden
+      ? `a horta “${garden.nome}” e os seus ${branchBeds.length} canteiro(s)`
+      : `o canteiro “${branchBeds[0]?.nome || ''}”`;
+    const prompt = `Apagar ${scope}, ${linkedPlantings.length} cultivo(s), ${relatedTasks.length} tarefa(s) e ${relatedInterventions.length + relatedHistory.length} registo(s) de atividade? Esta ação é irreversível.`;
+    if (!confirm(prompt)) return false;
+
+    const records = [
+      ...branchBeds.map(bed => ({ store: STORES.BEDS, id: bed.id })),
+      ...linkedPlantings.map(item => ({ store: STORES.PLANTINGS, id: item.id })),
+      ...relatedTasks.map(item => ({ store: STORES.TASKS, id: item.id })),
+      ...relatedInterventions.map(item => ({ store: STORES.INTERVENTIONS, id: item.id })),
+      ...relatedHistory.map(item => ({ store: STORES.HISTORY, id: item.id }))
+    ];
+    if (includeGarden) records.push({ store: STORES.GARDENS, id: garden.id });
+
+    await DB.deleteBatch(records);
+    gardens = await DB.getAll(STORES.GARDENS);
+    beds = await DB.getAll(STORES.BEDS);
+    plantings = await DB.getAll(STORES.PLANTINGS);
+    populateFilters();
+    refreshList();
+    showToast(includeGarden ? 'Horta e dados associados apagados' : 'Canteiro e dados associados apagados');
+    return true;
+  }
+
   root.oninput = event => {
     if (event.target === search) refreshList();
   };
-  root.onchange = event => {
+  root.onchange = async event => {
     if (event.target === categoryFilter || event.target === tagFilter) refreshList();
+    if (event.target.matches('.planting-form select[name="wikiId"]')) {
+      const preview = root.querySelector('#planting-preview');
+      preview.innerHTML = '<p class="muted">A carregar ficha da Wiki…</p>';
+      try {
+        const plant = await DB.get(STORES.WIKI, event.target.value);
+        if (!plant) {
+          preview.innerHTML = '<p class="muted">A planta já não existe na Wiki.</p>';
+          return;
+        }
+        wikiPlants = wikiPlants.filter(item => item.id !== plant.id).concat(plant);
+        preview.innerHTML = renderPlantInfo(plant);
+      } catch (error) {
+        console.error(error);
+        preview.innerHTML = '<p class="muted">Não foi possível carregar a ficha da Wiki.</p>';
+      }
+    }
   };
   root.onclick = async event => {
     const button = event.target.closest?.('[data-action]');
@@ -211,9 +387,27 @@ export async function renderGardens(root) {
       case 'edit-garden':
         if (garden) openGardenEditor(garden);
         break;
+      case 'delete-garden':
+        if (garden) {
+          try {
+            const gardenBeds = beds.filter(item => String(item.gardenId || item.garden_id) === String(garden.id));
+            await deleteGardenBranch(normaliseGarden(garden), gardenBeds, true);
+            if (dialog.open) dialog.close();
+          } catch (error) {
+            console.error(error);
+            showToast('Não foi possível apagar a horta e os seus dados.');
+          }
+        }
+        break;
       case 'new-bed': {
         const parent = gardens.find(item => String(item.id) === button.dataset.gardenId);
         if (parent) openBedEditor(parent);
+        break;
+      }
+      case 'add-plant': {
+        const parent = gardens.find(item => String(item.id) === button.dataset.gardenId);
+        const targetBed = beds.find(item => String(item.id) === button.dataset.bedId);
+        if (parent && targetBed) openPlantingEditor(parent, targetBed);
         break;
       }
       case 'edit-bed': {
@@ -222,18 +416,63 @@ export async function renderGardens(root) {
         break;
       }
       case 'delete-bed':
-        if (bed && confirm(`Apagar o canteiro “${bed.nome || bed.name}”?`)) {
+        if (bed) {
           try {
-            await DB.delete(STORES.BEDS, bed.id);
-            beds = beds.filter(item => item.id !== bed.id);
-            refreshList();
-            showToast('Canteiro apagado');
+            const parent = gardens.find(item => String(item.id) === String(bed.gardenId || bed.garden_id));
+            if (parent) await deleteGardenBranch(normaliseGarden(parent), [normaliseBed(bed)], false);
           } catch (error) {
             console.error(error);
-            showToast('Não foi possível apagar o canteiro.');
+            showToast('Não foi possível apagar o canteiro e os seus dados.');
           }
         }
         break;
+      case 'delete-planting': {
+        const planting = plantings.find(item => String(item.id) === button.dataset.id);
+        if (planting) {
+          try {
+            const [tasks, interventions, history] = await Promise.all([
+              DB.getAll(STORES.TASKS),
+              DB.getAll(STORES.INTERVENTIONS),
+              DB.getAll(STORES.HISTORY)
+            ]);
+            const isLinked = item => String(item.plantingId || item.planting_id) === String(planting.id);
+            const linkedTasks = tasks.filter(isLinked);
+            const linkedInterventions = interventions.filter(isLinked);
+            const linkedHistory = history.filter(isLinked);
+            const message = `Remover este cultivo, ${linkedTasks.length} tarefa(s) e ${linkedInterventions.length + linkedHistory.length} registo(s) de atividade?`;
+            if (!confirm(message)) break;
+            await DB.deleteBatch([
+              { store: STORES.PLANTINGS, id: planting.id },
+              ...linkedTasks.map(item => ({ store: STORES.TASKS, id: item.id })),
+              ...linkedInterventions.map(item => ({ store: STORES.INTERVENTIONS, id: item.id })),
+              ...linkedHistory.map(item => ({ store: STORES.HISTORY, id: item.id }))
+            ]);
+            plantings = plantings.filter(item => item.id !== planting.id);
+            refreshList();
+            showToast('Cultivo e registos associados removidos');
+          } catch (error) {
+            console.error(error);
+            showToast('Não foi possível remover o cultivo.');
+          }
+        }
+        break;
+      }
+      case 'show-wiki-plant': {
+        const plant = wikiPlants.find(item => String(item.id) === button.dataset.wikiId);
+        if (!plant) {
+          showToast('A planta já não está disponível na Wiki.');
+          break;
+        }
+        dialogContent.innerHTML = `
+          <div class="dialog-heading">
+            <div><p class="eyebrow">FICHA DA WIKI</p><h2>Informação da planta</h2></div>
+            <button class="icon-button" type="button" data-action="close-dialog" aria-label="Fechar">×</button>
+          </div>
+          ${renderPlantInfo(plant)}
+        `;
+        dialog.showModal();
+        break;
+      }
       case 'filter-tag':
         tagFilter.value = button.dataset.tag;
         refreshList();
@@ -245,13 +484,34 @@ export async function renderGardens(root) {
   };
   root.onsubmit = async event => {
     const form = event.target;
-    if (!form.matches('.garden-form, .bed-form')) return;
+    if (!form.matches('.garden-form, .bed-form, .planting-form')) return;
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form).entries());
     const now = Date.now();
 
     try {
-      if (form.matches('.garden-form')) {
+      if (form.matches('.planting-form')) {
+        const plant = await DB.get(STORES.WIKI, values.wikiId);
+        if (!plant) throw new Error('A planta selecionada já não existe na Wiki');
+        const plantedAt = new Date(`${values.plantedAt}T12:00:00`).getTime();
+        const quantity = Number(values.quantity);
+        if (!Number.isFinite(plantedAt) || !Number.isInteger(quantity) || quantity < 1) {
+          throw new Error('Data ou quantidade inválida');
+        }
+        await DB.add(STORES.PLANTINGS, {
+          id: crypto.randomUUID(),
+          gardenId: form.dataset.gardenId,
+          bedId: form.dataset.bedId,
+          wikiId: plant.id,
+          plantName: plant.nome,
+          plantedAt,
+          quantity,
+          status: 'ativo',
+          createdAt: now,
+          updatedAt: now
+        });
+        showToast('Cultivo associado à ficha da Wiki');
+      } else if (form.matches('.garden-form')) {
         const id = form.dataset.id || crypto.randomUUID();
         const previous = gardens.find(garden => String(garden.id) === id);
         await DB.put(STORES.GARDENS, {
@@ -290,6 +550,8 @@ export async function renderGardens(root) {
 
       gardens = await DB.getAll(STORES.GARDENS);
       beds = await DB.getAll(STORES.BEDS);
+      plantings = await DB.getAll(STORES.PLANTINGS);
+      wikiPlants = await DB.getAll(STORES.WIKI);
       populateFilters();
       refreshList();
       dialog.close();

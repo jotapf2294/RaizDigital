@@ -123,7 +123,10 @@ function renderDetails(plant) {
       ${detail('Notas práticas', plant.notas)}
       ${detail('Fontes', list(plant.fontes))}
     </div>
-    <div class="dialog-actions"><button class="button button-primary" type="button" data-action="edit-plant" data-id="${escapeHTML(plant.id)}">Editar ficha</button></div>
+    <div class="dialog-actions">
+      <button class="button button-danger" type="button" data-action="delete-plant" data-id="${escapeHTML(plant.id)}">Apagar ficha</button>
+      <button class="button button-primary" type="button" data-action="edit-plant" data-id="${escapeHTML(plant.id)}">Editar ficha</button>
+    </div>
   `;
 }
 
@@ -165,6 +168,7 @@ function renderPlantList(plants, category, tag, query) {
           <div class="wiki-card__actions">
             <button class="button button-secondary" type="button" data-action="show-plant" data-id="${escapeHTML(plant.id)}">Detalhes</button>
             <button class="button button-quiet" type="button" data-action="edit-plant" data-id="${escapeHTML(plant.id)}">Editar</button>
+            <button class="button button-quiet button-danger" type="button" data-action="delete-plant" data-id="${escapeHTML(plant.id)}">Apagar</button>
           </div>
         </article>
       `).join('')}</div>
@@ -221,8 +225,8 @@ export async function renderWiki(root) {
   root.onchange = event => {
     if (event.target === categoryFilter || event.target === tagFilter) refreshList();
   };
-  root.onclick = event => {
-    const button = event.target.closest('[data-action]');
+  root.onclick = async event => {
+    const button = event.target.closest?.('[data-action]');
     if (!button) return;
     const plant = plants.find(item => String(item.id) === button.dataset.id);
     switch (button.dataset.action) {
@@ -237,6 +241,27 @@ export async function renderWiki(root) {
         break;
       case 'edit-plant':
         if (plant) openEditor(plant);
+        break;
+      case 'delete-plant':
+        if (plant && confirm(`Apagar a ficha de “${plant.nome}”? Esta ação não pode ser desfeita.`)) {
+          try {
+            const plantings = await DB.getAll(STORES.PLANTINGS);
+            const linked = plantings.filter(item => String(item.wikiId || item.wiki_id || item.planta_id) === String(plant.id));
+            if (linked.length) {
+              showToast(`Esta planta está associada a ${linked.length} cultivo(s). Remove primeiro os cultivos.`);
+              break;
+            }
+            await DB.delete(STORES.WIKI, plant.id);
+            plants = plants.filter(item => item.id !== plant.id);
+            populateFilters();
+            refreshList();
+            if (dialog.open) dialog.close();
+            showToast('Ficha apagada');
+          } catch (error) {
+            console.error(error);
+            showToast('Não foi possível apagar a ficha.');
+          }
+        }
         break;
       case 'filter-tag':
         tagFilter.value = button.dataset.tag;
