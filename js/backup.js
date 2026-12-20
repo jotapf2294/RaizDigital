@@ -11,7 +11,9 @@ const STORE_INTRODUCED_IN = Object.freeze({
   [STORES.PEST_LOGS]: 8,
   [STORES.HARVESTS]: 9,
   [STORES.INVENTORY]: 9,
-  [STORES.SOIL_LOGS]: 9
+  [STORES.SOIL_LOGS]: 9,
+  [STORES.WATER_LOGS]: 10,
+  [STORES.COSTS]: 10
 });
 
 function bytesToBase64(bytes) {

@@ -13,13 +13,17 @@ import { renderPestJournal } from './views/pests.js';
 import { renderHarvests } from './views/harvests.js';
 import { renderInventory } from './views/inventory.js';
 import { renderTimeline } from './views/timeline.js';
+import { renderWaterDiary } from './views/water.js';
+import { renderEconomics } from './views/economics.js';
 
 const CHANNELS = {
   hoje: { title: 'Hoje', subtitle: 'A tua fila rápida de trabalho', icon: '☀️', description: 'Nenhuma tarefa pendente por agora.' },
   lua: { title: 'Calendário lunar', subtitle: 'Fases lunares e épocas de cultivo da Wiki', icon: '🌙', description: '' },
   hortas: { title: 'Hortas', subtitle: 'Zonas e canteiros', icon: '🌿', description: 'Ainda não existem hortas configuradas.' },
   tarefas: { title: 'Tarefas', subtitle: 'Rega, adubo e intervenções', icon: '✓', description: 'Nenhuma tarefa registada.' },
+  agua: { title: 'Diário de água', subtitle: 'Registos de rega e chuva', icon: '💧', description: '' },
   colheitas: { title: 'Colheitas', subtitle: 'Registos e produtividade', icon: '🧺', description: '' },
+  rendimento: { title: 'Rendimento', subtitle: 'Custos e valor das colheitas', icon: '🪙', description: '' },
   inventario: { title: 'Inventário', subtitle: 'Sementes e materiais', icon: '📦', description: '' },
   historico: { title: 'Diário da horta', subtitle: 'Cronologia de atividades e cuidados', icon: '🕘', description: '' },
   caderno: { title: 'Caderno', subtitle: 'A tua biblioteca pessoal de informação', icon: '📚', description: '' },
@@ -31,6 +35,7 @@ const CHANNELS = {
 
 const app = document.querySelector('#app');
 const drawer = document.querySelector('#app-drawer');
+const drawerBackdrop = document.querySelector('#drawer-backdrop');
 const channelTitle = document.querySelector('#channel-title');
 const channelSubtitle = document.querySelector('#channel-subtitle');
 
@@ -66,6 +71,8 @@ async function navigate(channelName) {
     await renderLibrary(app);
   } else if (channelName === 'tarefas') {
     await renderTasks(app);
+  } else if (channelName === 'agua') {
+    await renderWaterDiary(app);
   } else if (channelName === 'hoje') {
     await renderToday(app);
   } else if (channelName === 'backup') {
@@ -76,6 +83,8 @@ async function navigate(channelName) {
     await renderPestJournal(app);
   } else if (channelName === 'colheitas') {
     await renderHarvests(app);
+  } else if (channelName === 'rendimento') {
+    await renderEconomics(app);
   } else if (channelName === 'inventario') {
     await renderInventory(app);
   } else if (channelName === 'historico') {
@@ -88,13 +97,23 @@ async function navigate(channelName) {
 }
 
 function openDrawer() {
+  drawer.inert = false;
+  drawer.setAttribute('aria-hidden', 'false');
   drawer.classList.add('open');
   document.querySelector('#channel-menu')?.setAttribute('aria-expanded', 'true');
+  drawerBackdrop.hidden = false;
+  drawer.querySelector('[data-nav]')?.focus();
 }
 
-function closeDrawer() {
+function closeDrawer(returnFocus = false) {
+  const wasOpen = drawer.classList.contains('open');
+  const shouldReturnFocus = returnFocus || drawer.contains(document.activeElement);
   drawer.classList.remove('open');
+  drawer.inert = true;
+  drawer.setAttribute('aria-hidden', 'true');
   document.querySelector('#channel-menu')?.setAttribute('aria-expanded', 'false');
+  drawerBackdrop.hidden = true;
+  if (shouldReturnFocus && wasOpen) document.querySelector('#channel-menu')?.focus();
 }
 
 async function init() {
@@ -111,7 +130,10 @@ async function init() {
     });
 
     document.querySelector('#channel-menu').addEventListener('click', openDrawer);
-    document.querySelector('#drawer-close').addEventListener('click', closeDrawer);
+    drawerBackdrop.addEventListener('click', () => closeDrawer(true));
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && drawer.classList.contains('open')) closeDrawer(true);
+    });
 
     const channel = localStorage.getItem('raizdigital.channel') || 'hoje';
     await navigate(CHANNELS[channel] ? channel : 'hoje');

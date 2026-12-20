@@ -6,6 +6,8 @@ const FILTERS = [
   ['all', 'Tudo'],
   ['task', 'Tarefas'],
   ['harvest', 'Colheitas'],
+  ['water', 'Rega e chuva'],
+  ['cost', 'Custos'],
   ['pest', 'Pragas e doenças'],
   ['soil', 'Solo'],
   ['intervention', 'Intervenções e histórico']
@@ -43,10 +45,11 @@ function recordDateTime(value) {
   return dateValue ? new Date(`${dateValue}T12:00:00`).getTime() : 0;
 }
 
-function relationLabel(record, gardens, beds) {
-  const bed = beds.find(item => String(item.id) === String(record.bedId || record.bed_id));
-  const garden = gardens.find(item => String(item.id) === String(record.gardenId || record.garden_id || bed?.gardenId || bed?.garden_id));
-  return [garden?.nome || garden?.name, bed?.nome || bed?.name].filter(Boolean).join(' · ');
+function relationLabel(record, gardens, beds, plantings = []) {
+  const planting = plantings.find(item => String(item.id) === String(record.plantingId || record.planting_id));
+  const bed = beds.find(item => String(item.id) === String(record.bedId || record.bed_id || planting?.bedId || planting?.bed_id));
+  const garden = gardens.find(item => String(item.id) === String(record.gardenId || record.garden_id || bed?.gardenId || bed?.garden_id || planting?.gardenId || planting?.garden_id));
+  return [garden?.nome || garden?.name, bed?.nome || bed?.name, planting?.plantName || planting?.nome_planta].filter(Boolean).join(' · ');
 }
 
 function renderSoilForm(record) {
@@ -77,12 +80,15 @@ export async function renderTimeline(root) {
     records = await DB.getAllStores([
       STORES.TASKS,
       STORES.HARVESTS,
+      STORES.WATER_LOGS,
+      STORES.COSTS,
       STORES.PEST_LOGS,
       STORES.SOIL_LOGS,
       STORES.INTERVENTIONS,
       STORES.HISTORY,
       STORES.GARDENS,
-      STORES.BEDS
+      STORES.BEDS,
+      STORES.PLANTINGS
     ]);
   } catch (error) {
     console.error(error);
@@ -98,12 +104,15 @@ export async function renderTimeline(root) {
     records = await DB.getAllStores([
       STORES.TASKS,
       STORES.HARVESTS,
+      STORES.WATER_LOGS,
+      STORES.COSTS,
       STORES.PEST_LOGS,
       STORES.SOIL_LOGS,
       STORES.INTERVENTIONS,
       STORES.HISTORY,
       STORES.GARDENS,
-      STORES.BEDS
+      STORES.BEDS,
+      STORES.PLANTINGS
     ]);
   }
 
@@ -115,7 +124,7 @@ export async function renderTimeline(root) {
         kind: 'task',
         date: taskDate(record),
         title: record.title || record.nome || record.name || 'Tarefa sem título',
-        detail: [record.type || record.tipo || 'Tarefa', taskCompleted(record) ? 'Concluída' : 'Pendente', relationLabel(record, records[STORES.GARDENS], records[STORES.BEDS])].filter(Boolean).join(' · '),
+        detail: [record.type || record.tipo || 'Tarefa', taskCompleted(record) ? 'Concluída' : 'Pendente', relationLabel(record, records[STORES.GARDENS], records[STORES.BEDS], records[STORES.PLANTINGS])].filter(Boolean).join(' · '),
         notes: record.description || record.notes || '',
         nav: 'tarefas'
       });
@@ -126,9 +135,43 @@ export async function renderTimeline(root) {
         kind: 'harvest',
         date: record.harvestedAt,
         title: `Colheita: ${record.cropName || 'Planta sem nome'}`,
-        detail: `${record.quantity ?? ''} ${record.unit || ''}${record.location ? ` · ${record.location}` : ''}`,
+        detail: [
+          `${record.quantity ?? ''} ${record.unit || ''}`,
+          record.location,
+          relationLabel(record, records[STORES.GARDENS], records[STORES.BEDS], records[STORES.PLANTINGS])
+        ].filter(Boolean).join(' · '),
         notes: record.notes || '',
         nav: 'colheitas'
+      });
+    });
+    (records[STORES.WATER_LOGS] || []).forEach(record => {
+      events.push({
+        id: `water-${record.id}`,
+        kind: 'water',
+        date: record.date,
+        title: Number(record.waterLiters) > 0 ? 'Registo de rega' : 'Chuva observada',
+        detail: [
+          Number(record.waterLiters) > 0 ? `${record.waterLiters} L aplicados` : '',
+          Number(record.rainfallMm) > 0 ? `${record.rainfallMm} mm de chuva` : '',
+          record.method && record.method !== 'Não indicado' ? record.method : '',
+          relationLabel(record, records[STORES.GARDENS], records[STORES.BEDS], records[STORES.PLANTINGS])
+        ].filter(Boolean).join(' · '),
+        notes: record.notes || '',
+        nav: 'agua'
+      });
+    });
+    (records[STORES.COSTS] || []).forEach(record => {
+      events.push({
+        id: `cost-${record.id}`,
+        kind: 'cost',
+        date: record.date,
+        title: record.description || 'Despesa',
+        detail: [
+          record.category,
+          new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(Number(record.amount) || 0),
+          relationLabel(record, records[STORES.GARDENS], records[STORES.BEDS], records[STORES.PLANTINGS])
+        ].filter(Boolean).join(' · '),
+        nav: 'rendimento'
       });
     });
     (records[STORES.PEST_LOGS] || []).forEach(record => {
@@ -201,7 +244,7 @@ export async function renderTimeline(root) {
     root.innerHTML = `
       <section class="timeline-view">
         <div class="view-heading">
-          <div><p class="eyebrow">REGISTOS DA HORTA</p><h2>Diário da horta</h2><p class="muted">Uma cronologia de tarefas, colheitas, pragas e cuidados com o solo. Os registos apagados podem ser recuperados na Lixeira.</p></div>
+          <div><p class="eyebrow">REGISTOS DA HORTA</p><h2>Diário da horta</h2><p class="muted">Uma cronologia de tarefas, colheitas, rega, chuva, custos, pragas e cuidados com o solo. Os registos apagados podem ser recuperados na Lixeira.</p></div>
           <label class="form-field timeline-filter"><span>Mostrar</span><select id="timeline-filter">${FILTERS.map(([key, label]) => `<option value="${key}"${activeFilter === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
         </div>
         ${renderSoilForm(editingSoilLog)}

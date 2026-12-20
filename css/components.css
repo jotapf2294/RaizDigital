@@ -1625,6 +1625,110 @@
   border-top: 1px solid var(--border);
 }
 
+.water-view,
+.economics-view {
+  width: min(100%, 1000px);
+  margin: 0 auto;
+}
+
+.water-form-card,
+.economics-form-card {
+  margin-bottom: 12px;
+}
+
+.water-form-card h3,
+.economics-form-card h3,
+.economics-performance h3 {
+  margin: 0 0 14px;
+}
+
+.economics-note {
+  margin: -3px 0 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.economics-performance {
+  margin-bottom: 18px;
+}
+
+.economics-table-wrap {
+  overflow-x: auto;
+}
+
+.economics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+}
+
+.economics-table th,
+.economics-table td {
+  min-width: 90px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 8px;
+  vertical-align: top;
+}
+
+.economics-table th:first-child {
+  min-width: 150px;
+}
+
+.economics-table thead th {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.economics-table tbody th {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.economics-expenses-heading {
+  margin-bottom: 10px;
+}
+
+.economics-expenses-heading h3,
+.economics-expenses-heading p {
+  margin: 0;
+}
+
+.economics-expenses-heading p {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.rotation-advice {
+  margin: 10px 0;
+  border-left: 3px solid var(--success, #23a55a);
+  border-radius: 6px;
+  background: rgba(35, 165, 90, 0.08);
+  padding: 10px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.rotation-advice--warning {
+  border-left-color: var(--warning);
+  background: rgba(240, 178, 50, 0.08);
+}
+
+.rotation-advice p {
+  margin: 0;
+}
+
+.planting-dates {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
 @media (max-width: 900px) {
   .status-row {
     grid-template-columns: repeat(3, 1fr);
@@ -1684,6 +1788,10 @@
   .record-card__actions {
     width: 100%;
     justify-content: flex-start;
+  }
+
+  .economics-table {
+    min-width: 620px;
   }
 
   .timeline-filter {

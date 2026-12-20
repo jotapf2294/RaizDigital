@@ -15,7 +15,9 @@ const STORE_LABELS = {
   [STORES.PEST_LOGS]: 'Diário de pragas',
   [STORES.HARVESTS]: 'Colheitas',
   [STORES.INVENTORY]: 'Inventário',
-  [STORES.SOIL_LOGS]: 'Registos do solo'
+  [STORES.SOIL_LOGS]: 'Registos do solo',
+  [STORES.WATER_LOGS]: 'Diário de rega e chuva',
+  [STORES.COSTS]: 'Custos'
 };
 
 function formatDate(value) {
