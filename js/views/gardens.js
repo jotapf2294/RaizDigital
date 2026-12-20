@@ -331,7 +331,7 @@ export async function renderGardens(root) {
     const scope = includeGarden
       ? `a horta “${garden.nome}” e os seus ${branchBeds.length} canteiro(s)`
       : `o canteiro “${branchBeds[0]?.nome || ''}”`;
-    const prompt = `Apagar ${scope}, ${linkedPlantings.length} cultivo(s), ${relatedTasks.length} tarefa(s) e ${relatedInterventions.length + relatedHistory.length} registo(s) de atividade? Esta ação é irreversível.`;
+    const prompt = `Apagar ${scope}, ${linkedPlantings.length} cultivo(s), ${relatedTasks.length} tarefa(s) e ${relatedInterventions.length + relatedHistory.length} registo(s) de atividade? Os itens poderão ser recuperados pela Lixeira durante 30 dias.`;
     if (!confirm(prompt)) return false;
 
     const records = [

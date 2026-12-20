@@ -1,5 +1,6 @@
 import { DB, STORES } from '../db.js';
 import { escapeHTML, showToast } from '../utils.js';
+import { fetchLocalForecast, WEATHER_FORECAST_ID, WEATHER_SETTINGS_ID, weatherAdvice } from '../weather.js';
 
 const TYPES = ['Rega', 'Sementeira', 'Transplante', 'Adubação', 'Poda', 'Pragas e doenças', 'Colheita', 'Manutenção', 'Outro'];
 const PRIORITIES = ['Normal', 'Alta'];
@@ -138,6 +139,33 @@ function updateTaskBadge(tasks) {
   badge.hidden = count === 0;
 }
 
+function renderWeatherForecast(forecast, tasks) {
+  if (!forecast?.daily?.length) return '';
+  const today = forecast.daily[0];
+  const advice = weatherAdvice(today);
+  const wateringTasks = tasks.filter(task => taskStatus(task) === 'pending'
+    && taskType(task).toLocaleLowerCase('pt-PT') === 'rega'
+    && taskDueDate(task) === todayValue());
+  const action = advice.kind === 'rain' && wateringTasks.length
+    ? `<button class="button button-secondary" type="button" data-action="postpone-weather-watering">Adiar ${wateringTasks.length} rega(s) de hoje para amanhã</button>`
+    : advice.kind === 'heat'
+      ? '<button class="button button-secondary" type="button" data-action="create-weather-check">Criar tarefa para verificar a humidade do solo</button>'
+      : '';
+  return `
+    <div class="weather-advice weather-advice--${advice.kind}">
+      <div><strong>${escapeHTML(advice.title)}</strong><p>${escapeHTML(advice.message)}</p></div>
+      ${action}
+    </div>
+    <div class="weather-days">${forecast.daily.map(day => `
+      <div class="weather-day">
+        <strong>${escapeHTML(new Date(`${day.date}T12:00:00`).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric' }))}</strong>
+        <span>${Math.round(day.maxTemperatureC)} °C</span>
+        <small>${day.precipitationMm.toFixed(1)} mm · ${Math.round(day.precipitationProbability)}% prob.</small>
+      </div>
+    `).join('')}</div>
+  `;
+}
+
 async function loadTaskContext() {
   const [tasks, gardens, beds, plantings, wikiPlants] = await Promise.all([
     DB.getAll(STORES.TASKS),
@@ -270,6 +298,8 @@ function prepareRelationFields(form, beds, plantings, wikiPlants) {
 export async function renderTasks(root) {
   let context = await loadTaskContext();
   let { tasks, gardens, beds, plantings, wikiPlants } = context;
+  let weatherSettings = await DB.get(STORES.META, WEATHER_SETTINGS_ID);
+  let weatherForecast = await DB.get(STORES.META, WEATHER_FORECAST_ID);
   updateTaskBadge(tasks);
   root.innerHTML = `
     <section class="tasks-view">
@@ -277,6 +307,16 @@ export async function renderTasks(root) {
         <div><p class="eyebrow">CUIDADOS E PLANEAMENTO</p><h2>As minhas tarefas</h2><p class="muted">Organiza regas, sementeiras, colheitas e outros cuidados, mesmo sem ligação.</p></div>
         <button class="button button-primary" type="button" data-action="new-task">＋ Nova tarefa</button>
       </div>
+      <article class="card weather-panel">
+        <div class="weather-panel__heading"><div><p class="eyebrow">PLANEAMENTO LOCAL</p><h3>Previsão e regas</h3></div><span class="weather-source">Open-Meteo</span></div>
+        <p class="muted">A localização só é pedida quando a ativares. As coordenadas e previsões ficam neste dispositivo; só são enviadas ao Open-Meteo quando pedes uma atualização. As sugestões não alteram tarefas sem confirmação.</p>
+        <div class="weather-panel__actions">
+          <button class="button button-secondary" type="button" data-action="set-weather-location">${weatherSettings ? 'Atualizar localização' : 'Ativar meteorologia local'}</button>
+          <button class="button button-quiet" type="button" data-action="refresh-weather"${weatherSettings ? '' : ' disabled'}>Atualizar previsão</button>
+        </div>
+        <p class="weather-status muted" id="weather-status"></p>
+        <div id="weather-forecast"></div>
+      </article>
       <div class="task-filters card">
         <label class="filter-field"><span>Pesquisar</span><input id="task-search" type="search" placeholder="Tarefa, nota, horta ou planta"></label>
         <label class="filter-field"><span>Estado</span><select id="task-status"><option value="pending">Por fazer</option><option value="completed">Concluídas</option><option value="all">Todas</option></select></label>
@@ -293,6 +333,55 @@ export async function renderTasks(root) {
   const statusFilter = root.querySelector('#task-status');
   const typeFilter = root.querySelector('#task-type');
   const search = root.querySelector('#task-search');
+  const weatherStatus = root.querySelector('#weather-status');
+  const weatherForecastElement = root.querySelector('#weather-forecast');
+
+  function currentWeatherForecast() {
+    if (!weatherSettings || !weatherForecast
+      || weatherForecast.latitude !== weatherSettings.latitude
+      || weatherForecast.longitude !== weatherSettings.longitude) return null;
+    return weatherForecast;
+  }
+
+  function renderWeather() {
+    const forecast = currentWeatherForecast();
+    weatherForecastElement.innerHTML = renderWeatherForecast(forecast, tasks);
+    if (!weatherSettings) {
+      weatherStatus.textContent = 'Ativa a localização para obter uma previsão. Podes continuar a usar todas as tarefas sem a ativar.';
+    } else if (forecast) {
+      weatherStatus.textContent = `Última atualização: ${new Date(forecast.fetchedAt).toLocaleString('pt-PT')}. Confirma as condições reais no canteiro.`;
+    } else {
+      weatherStatus.textContent = 'Localização guardada neste dispositivo. Atualiza para descarregar a previsão.';
+    }
+  }
+
+  async function refreshWeather() {
+    if (!weatherSettings) {
+      weatherStatus.textContent = 'Ativa primeiro a localização para obter a previsão.';
+      return;
+    }
+    const button = root.querySelector('[data-action="refresh-weather"]');
+    button.disabled = true;
+    weatherStatus.textContent = 'A obter a previsão…';
+    try {
+      weatherForecast = {
+        id: WEATHER_FORECAST_ID,
+        latitude: weatherSettings.latitude,
+        longitude: weatherSettings.longitude,
+        ...await fetchLocalForecast(weatherSettings)
+      };
+      await DB.put(STORES.META, weatherForecast);
+      renderWeather();
+    } catch (error) {
+      console.error(error);
+      const cached = currentWeatherForecast();
+      weatherStatus.textContent = cached
+        ? `Não foi possível atualizar (${error instanceof Error ? error.message : 'erro desconhecido'}). A mostrar a previsão guardada de ${new Date(cached.fetchedAt).toLocaleString('pt-PT')}.`
+        : error instanceof Error ? error.message : 'Não foi possível obter a previsão meteorológica.';
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   function populateTypes() {
     const currentType = typeFilter.value;
@@ -327,6 +416,104 @@ export async function renderTasks(root) {
     if (!button) return;
     const task = tasks.find(item => String(item.id) === button.dataset.id);
     switch (button.dataset.action) {
+      case 'set-weather-location': {
+        if (!navigator.geolocation) {
+          weatherStatus.textContent = 'Este navegador não disponibiliza localização.';
+          break;
+        }
+        button.disabled = true;
+        weatherStatus.textContent = 'A aguardar autorização e localização…';
+        try {
+          const position = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: false,
+              maximumAge: 86400000,
+              timeout: 15000
+            });
+          });
+          weatherSettings = {
+            id: WEATHER_SETTINGS_ID,
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            updatedAt: Date.now()
+          };
+          await DB.put(STORES.META, weatherSettings);
+          const refreshButton = root.querySelector('[data-action="refresh-weather"]');
+          refreshButton.disabled = false;
+          button.textContent = 'Atualizar localização';
+          await refreshWeather();
+        } catch (error) {
+          console.error(error);
+          weatherStatus.textContent = error?.code === 1
+            ? 'A localização não foi autorizada. Podes permiti-la nas definições do navegador e tentar novamente.'
+            : error?.code === 2
+              ? 'Não foi possível determinar a localização deste dispositivo.'
+              : error?.code === 3
+                ? 'A localização demorou demasiado. Tenta novamente.'
+                : error instanceof Error ? error.message : 'Não foi possível guardar a localização.';
+        } finally {
+          button.disabled = false;
+        }
+        break;
+      }
+      case 'refresh-weather':
+        await refreshWeather();
+        break;
+      case 'postpone-weather-watering': {
+        const dueToday = tasks.filter(item => taskStatus(item) === 'pending'
+          && taskType(item).toLocaleLowerCase('pt-PT') === 'rega'
+          && taskDueDate(item) === todayValue());
+        if (!dueToday.length || !confirm(`A previsão indica chuva. Adiar ${dueToday.length} rega(s) de hoje para amanhã? Confirma a chuva e a humidade do solo antes de prosseguir.`)) break;
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const tomorrowValue = localDateValue(tomorrow);
+        const changedAt = Date.now();
+        try {
+          await DB.writeBatch({
+            puts: dueToday.map(item => ({
+              store: STORES.TASKS,
+              value: { ...item, dueDate: tomorrowValue, weatherAdjustedAt: changedAt }
+            }))
+          });
+          tasks = await DB.getAll(STORES.TASKS);
+          updateTaskBadge(tasks);
+          refreshList();
+          renderWeather();
+          showToast(`${dueToday.length} rega(s) adiadas para amanhã`);
+        } catch (error) {
+          console.error(error);
+          showToast('Não foi possível ajustar as tarefas de rega.');
+        }
+        break;
+      }
+      case 'create-weather-check': {
+        const todayForecast = currentWeatherForecast()?.daily?.[0];
+        if (!todayForecast) break;
+        try {
+          const now = Date.now();
+          await DB.put(STORES.TASKS, {
+            id: crypto.randomUUID(),
+            title: 'Verificar a humidade do solo após calor previsto',
+            type: 'Rega',
+            dueDate: todayValue(),
+            priority: 'Normal',
+            description: `Máxima prevista de ${Math.round(todayForecast.maxTemperatureC)} °C e ${todayForecast.precipitationMm.toFixed(1)} mm de precipitação. Verificar o solo antes de regar.`,
+            status: 'pending',
+            createdAt: now,
+            updatedAt: now
+          });
+          tasks = await DB.getAll(STORES.TASKS);
+          updateTaskBadge(tasks);
+          populateTypes();
+          refreshList();
+          renderWeather();
+          showToast('Tarefa de verificação criada');
+        } catch (error) {
+          console.error(error);
+          showToast('Não foi possível criar a tarefa de verificação.');
+        }
+        break;
+      }
       case 'new-task':
         openEditor();
         break;
@@ -356,7 +543,7 @@ export async function renderTasks(root) {
         }
         break;
       case 'delete-task':
-        if (!task || !confirm(`Apagar a tarefa “${taskTitle(task)}”? Esta ação é irreversível.`)) break;
+        if (!task || !confirm(`Apagar a tarefa “${taskTitle(task)}”? Poderá ser recuperada pela Lixeira durante 30 dias.`)) break;
         try {
           await DB.delete(STORES.TASKS, task.id);
           tasks = tasks.filter(item => item.id !== task.id);
@@ -409,4 +596,5 @@ export async function renderTasks(root) {
 
   populateTypes();
   refreshList();
+  renderWeather();
 }

@@ -1,22 +1,32 @@
-import { initDB } from './db.js';
+import { DB, initDB, TRASH_RETENTION_DAYS } from './db.js';
 import { ensureWikiSeed } from './seed.js';
 import { escapeHTML, showToast } from './utils.js';
+import { checkBackupReminder } from './backup-reminders.js';
 import { renderWiki } from './views/wiki.js';
 import { renderGardens } from './views/gardens.js';
 import { renderLunarCalendar } from './views/lunar.js';
 import { renderLibrary } from './views/library.js';
 import { renderTasks, renderToday } from './views/tasks.js';
 import { renderBackup } from './views/backup.js';
+import { renderTrash } from './views/trash.js';
+import { renderPestJournal } from './views/pests.js';
+import { renderHarvests } from './views/harvests.js';
+import { renderInventory } from './views/inventory.js';
+import { renderTimeline } from './views/timeline.js';
 
 const CHANNELS = {
   hoje: { title: 'Hoje', subtitle: 'A tua fila rápida de trabalho', icon: '☀️', description: 'Nenhuma tarefa pendente por agora.' },
   lua: { title: 'Calendário lunar', subtitle: 'Fases lunares e épocas de cultivo da Wiki', icon: '🌙', description: '' },
   hortas: { title: 'Hortas', subtitle: 'Zonas e canteiros', icon: '🌿', description: 'Ainda não existem hortas configuradas.' },
   tarefas: { title: 'Tarefas', subtitle: 'Rega, adubo e intervenções', icon: '✓', description: 'Nenhuma tarefa registada.' },
-  historico: { title: 'Histórico', subtitle: 'Atividades da tua horta', icon: '🕘', description: 'O histórico aparecerá depois da primeira intervenção.' },
+  colheitas: { title: 'Colheitas', subtitle: 'Registos e produtividade', icon: '🧺', description: '' },
+  inventario: { title: 'Inventário', subtitle: 'Sementes e materiais', icon: '📦', description: '' },
+  historico: { title: 'Diário da horta', subtitle: 'Cronologia de atividades e cuidados', icon: '🕘', description: '' },
   caderno: { title: 'Caderno', subtitle: 'A tua biblioteca pessoal de informação', icon: '📚', description: '' },
   wiki: { title: 'Wiki', subtitle: 'Biblioteca botânica', icon: '📖', description: '' },
-  backup: { title: 'Backup', subtitle: 'Exportar e restaurar os teus dados', icon: '💾', description: '' }
+  backup: { title: 'Backup', subtitle: 'Exportar e restaurar os teus dados', icon: '💾', description: '' },
+  lixeira: { title: 'Lixeira', subtitle: 'Recuperar itens apagados', icon: '🗑️', description: '' },
+  pragas: { title: 'Pragas e doenças', subtitle: 'Diário de observações e fotografias', icon: '🐛', description: '' }
 };
 
 const app = document.querySelector('#app');
@@ -60,6 +70,16 @@ async function navigate(channelName) {
     await renderToday(app);
   } else if (channelName === 'backup') {
     await renderBackup(app);
+  } else if (channelName === 'lixeira') {
+    await renderTrash(app);
+  } else if (channelName === 'pragas') {
+    await renderPestJournal(app);
+  } else if (channelName === 'colheitas') {
+    await renderHarvests(app);
+  } else if (channelName === 'inventario') {
+    await renderInventory(app);
+  } else if (channelName === 'historico') {
+    await renderTimeline(app);
   } else {
     app.innerHTML = renderEmpty(channel);
   }
@@ -80,6 +100,8 @@ function closeDrawer() {
 async function init() {
   try {
     await initDB();
+    const expiredItems = await DB.purgeExpiredTrash();
+    if (expiredItems) showToast(`${expiredItems} item(ns) com mais de ${TRASH_RETENTION_DAYS} dias foram removidos da lixeira`);
     const seeded = await ensureWikiSeed();
     if (seeded) showToast('Wiki inicial preparada');
 
@@ -97,6 +119,7 @@ async function init() {
     if ('serviceWorker' in navigator) {
       await navigator.serviceWorker.register('./sw.js');
     }
+    checkBackupReminder();
   } catch (error) {
     console.error(error);
     app.innerHTML = `

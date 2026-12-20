@@ -14,5 +14,13 @@
 
 ### ⚙️ Configurações & Dados
 
+Os dados são mantidos localmente no navegador. A área **Backup** permite exportar JSON completo, opcionalmente protegido com AES-GCM e palavra-passe, e importar backups existentes. Backups JSON não encriptados da versão anterior continuam compatíveis.
+
+Itens apagados vão para a **Lixeira**, onde podem ser restaurados durante 30 dias. A limpeza de itens expirados ocorre quando a aplicação inicia. O lembrete semanal de backup aparece na aplicação; notificações do navegador são opcionais e dependem de permissão e da aplicação estar aberta ou ativa.
+
+O **Diário de pragas e doenças** guarda observações e fotografias localmente e inclui as imagens nos backups. Em **Tarefas**, podes pedir uma previsão local do Open-Meteo para cinco dias; a localização só é solicitada quando ativada, e as sugestões de rega exigem confirmação antes de alterar o planeamento.
+
+**Colheitas** regista quantidades por planta e unidade, com totais separados para não somar medidas incompatíveis. **Inventário** acompanha sementes e materiais, limites de stock e validades. O **Diário da horta** reúne tarefas, colheitas, observações de pragas, intervenções e alterações ao solo numa cronologia; inclui filtros e permite registar pH, materiais e notas do solo. Estes dados também são incluídos nos backups e os registos apagados podem ser recuperados pela Lixeira.
+
 ## 🛠️ Stack Tecnológica
 
