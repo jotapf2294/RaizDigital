@@ -46,10 +46,11 @@
       <main class="main">
         <header class="channel-header">
           <button class="icon-button channel-header__menu" id="channel-menu" aria-label="Abrir menu" aria-controls="app-drawer" aria-expanded="false">☰</button>
-          <div>
+          <div class="channel-header__title">
             <h1 id="channel-title">Hoje</h1>
             <p id="channel-subtitle">A tua fila rápida de trabalho</p>
           </div>
+          <span class="connection-status" id="connection-status" role="status" aria-live="polite" aria-label="Offline. Os dados guardados localmente continuam disponíveis." title="Os dados guardados localmente continuam disponíveis." hidden>Offline</span>
         </header>
         <section class="content" id="app" aria-live="polite"></section>
       </main>
