@@ -1,5 +1,5 @@
 export const DB_NAME = 'RaizDigitalDB';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 export const STORES = Object.freeze({
   META: 'meta',
@@ -22,12 +22,33 @@ export function initDB() {
 
     request.onupgradeneeded = event => {
       const db = event.target.result;
+      const transaction = event.target.transaction;
       Object.values(STORES).forEach(storeName => {
         if (!db.objectStoreNames.contains(storeName)) {
           db.createObjectStore(storeName, { keyPath: 'id' });
         }
       });
 
+      if (db.objectStoreNames.contains('zonas')) {
+        const oldZones = transaction.objectStore('zonas').getAll();
+        oldZones.onsuccess = () => {
+          const gardens = transaction.objectStore(STORES.GARDENS);
+          oldZones.result.forEach(zone => {
+            const existing = gardens.get(zone.id);
+            existing.onsuccess = () => {
+              if (!existing.result) {
+                gardens.add({
+                  ...zone,
+                  category: zone.tipo || 'Horta',
+                  areaM2: zone.area_m2 || 0,
+                  tags: [],
+                  migratedFrom: 'zonas-v1'
+                });
+              }
+            };
+          });
+        };
+      }
     };
 
     request.onerror = () => reject(request.error);

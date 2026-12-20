@@ -1,6 +1,8 @@
-import { initDB, DB, STORES } from './db.js';
+import { initDB } from './db.js';
 import { ensureWikiSeed } from './seed.js';
 import { escapeHTML, showToast } from './utils.js';
+import { renderWiki } from './views/wiki.js';
+import { renderGardens } from './views/gardens.js';
 
 const CHANNELS = {
   hoje: { title: 'Hoje', subtitle: 'A tua fila rápida de trabalho', icon: '☀️', description: 'Nenhuma tarefa pendente por agora.' },
@@ -29,26 +31,6 @@ function renderEmpty(channel) {
   `;
 }
 
-async function renderWiki() {
-  const plants = await DB.getAll(STORES.WIKI);
-  const cards = plants.map(plant => `
-    <article class="card">
-      <h2>${escapeHTML(plant.nome)}</h2>
-      <p class="muted"><em>${escapeHTML(plant.nomeCientifico)}</em></p>
-      <p class="muted">${escapeHTML(plant.categoria)} · ${escapeHTML(plant.ciclo)}</p>
-    </article>
-  `).join('');
-
-  return `
-    <div class="status-row" aria-label="Resumo da Wiki">
-      <div class="status-chip"><strong>${plants.length}</strong><span>plantas</span></div>
-      <div class="status-chip"><strong>PT</strong><span>clima Ibérico</span></div>
-      <div class="status-chip"><strong>1.0</strong><span>seed inicial</span></div>
-    </div>
-    ${cards}
-  `;
-}
-
 async function navigate(channelName) {
   const channel = CHANNELS[channelName] || CHANNELS.hoje;
   channelTitle.textContent = channel.title;
@@ -58,7 +40,13 @@ async function navigate(channelName) {
     button.classList.toggle('active', button.dataset.nav === channelName);
   });
 
-  app.innerHTML = channelName === 'wiki' ? await renderWiki() : renderEmpty(channel);
+  if (channelName === 'wiki') {
+    await renderWiki(app);
+  } else if (channelName === 'hortas') {
+    await renderGardens(app);
+  } else {
+    app.innerHTML = renderEmpty(channel);
+  }
   localStorage.setItem('raizdigital.channel', channelName);
   closeDrawer();
 }
