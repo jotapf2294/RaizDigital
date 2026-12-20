@@ -1,35 +1,26 @@
 {
   "name": "RaizDigital",
   "short_name": "RaizDigital",
-  "description": "Gestão de hortas offline",
-  "start_url": "./index.html",
+  "description": "Gestão offline-first de hortas e cultivos",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "minimal-ui"],
   "orientation": "portrait-primary",
-  "background_color": "#0d1117",
-  "theme_color": "#1a7f37",
+  "background_color": "#313338",
+  "theme_color": "#1e1f22",
   "categories": ["productivity", "utilities"],
   "icons": [
     {
-      "src": "./icons/icon-192.png",
+      "src": "./icons/icon-192.svg",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "./icons/icon-512.png",
+      "src": "./icons/icon-512.svg",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
-  ],
-  "id": "com.raizdigital.app",
-  "dir": "ltr",
-  "lang": "pt-PT"
+  ]
 }

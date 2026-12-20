@@ -1,61 +1,84 @@
-const DB_NAME = 'RaizDigitalDB';
-const DB_VERSION = 3;
-let db;
+export const DB_NAME = 'RaizDigitalDB';
+export const DB_VERSION = 4;
 
-const STORES = ['zonas', 'wiki', 'plantios', 'forum_cat', 'forum_top', 'diario'];
+export const STORES = Object.freeze({
+  META: 'meta',
+  GARDENS: 'gardens',
+  BEDS: 'beds',
+  WIKI: 'wiki',
+  PLANTINGS: 'plantings',
+  TASKS: 'tasks',
+  INTERVENTIONS: 'interventions',
+  HISTORY: 'history'
+});
+
+let database;
 
 export function initDB() {
+  if (database) return Promise.resolve(database);
+
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => {
-      db = req.result;
-      resolve(db);
-    };
-    req.onupgradeneeded = e => {
-      const db = e.target.result;
-      STORES.forEach(store => {
-        if (!db.objectStoreNames.contains(store)) {
-          db.createObjectStore(store, { keyPath: 'id' });
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = event => {
+      const db = event.target.result;
+      Object.values(STORES).forEach(storeName => {
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.createObjectStore(storeName, { keyPath: 'id' });
         }
       });
+
+    };
+
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      database = request.result;
+      database.onversionchange = () => database.close();
+      resolve(database);
     };
   });
 }
 
-function tx(store, mode = 'readonly') {
-  return db.transaction(store, mode).objectStore(store);
+function execute(storeName, mode, operation) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(storeName, mode);
+    const store = transaction.objectStore(storeName);
+    const request = operation(store);
+
+    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(transaction.error || request.error);
+  });
 }
 
 export const DB = {
-  getAll: store => new Promise((res, rej) => {
-    const req = tx(store).getAll();
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-  }),
+  getAll(storeName) {
+    return execute(storeName, 'readonly', store => store.getAll());
+  },
 
-  get: (store, id) => new Promise((res, rej) => {
-    const req = tx(store).get(id);
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-  }),
+  get(storeName, id) {
+    return execute(storeName, 'readonly', store => store.get(id));
+  },
 
-  add: (store, data) => new Promise((res, rej) => {
-    if (!data.created_at) data.created_at = Date.now();
-    const req = tx(store, 'readwrite').add(data);
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-  }),
+  put(storeName, value) {
+    if (!value || typeof value !== 'object' || !value.id) {
+      return Promise.reject(new Error(`Item inválido para ${storeName}`));
+    }
+    return execute(storeName, 'readwrite', store => store.put(value));
+  },
 
-  put: (store, data) => new Promise((res, rej) => {
-    const req = tx(store, 'readwrite').put(data);
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-  }),
+  add(storeName, value) {
+    if (!value || typeof value !== 'object' || !value.id) {
+      return Promise.reject(new Error(`Item inválido para ${storeName}`));
+    }
+    return execute(storeName, 'readwrite', store => store.add(value));
+  },
 
-  delete: (store, id) => new Promise((res, rej) => {
-    const req = tx(store, 'readwrite').delete(id);
-    req.onsuccess = () => res();
-    req.onerror = () => rej(req.error);
-  })
+  delete(storeName, id) {
+    return execute(storeName, 'readwrite', store => store.delete(id));
+  },
+
+  clear(storeName) {
+    return execute(storeName, 'readwrite', store => store.clear());
+  }
 };

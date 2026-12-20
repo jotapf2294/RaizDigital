@@ -1,38 +1,62 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-PT">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#f6f8fa">
-  <title>RaizDigital</title>
-  <link rel="manifest" href="./manifest.json">
-  <link rel="stylesheet" href="./css/style.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-</head>
-<body>
-  <header>
-    <h1>🌱 RaizDigital</h1>
-    <button onclick="toggleTheme()">🌓</button>
-  </header>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#1e1f22">
+    <meta name="description" content="Gestão offline-first de hortas e cultivos">
+    <title>RaizDigital</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/layout.css">
+    <link rel="stylesheet" href="./css/components.css">
+  </head>
+  <body>
+    <button class="rail__item rail__item--mobile" id="drawer-toggle" aria-label="Abrir menu" aria-controls="app-drawer" aria-expanded="false">☰</button>
 
-  <main id="app"></main>
+    <div class="app-shell">
+      <aside class="rail" aria-label="Navegação principal">
+        <button class="rail__item" data-nav="hoje" aria-label="Hoje" title="Hoje">🌱</button>
+        <button class="rail__item" data-nav="hortas" aria-label="Hortas" title="Hortas">🏡</button>
+        <button class="rail__item" data-nav="wiki" aria-label="Wiki" title="Wiki">📖</button>
+      </aside>
 
-  <nav class="tabs">
-    <button class="tab active" data-view="home">🏠 Home</button>
-    <button class="tab" data-view="hortas">🪴 Hortas</button>
-    <button class="tab" data-view="wiki">📖 Wiki</button>
-    <button class="tab" data-view="forum">💬 Fórum</button>
-    <button class="tab" data-view="stats">📊 Stats</button>
-    <button class="tab" data-view="defs">⚙️ Defs</button>
-  </nav>
+      <aside class="drawer" id="app-drawer" aria-label="Canais">
+        <div class="drawer__header">
+          <span>RaizDigital</span>
+          <button class="icon-button" id="drawer-close" aria-label="Fechar menu">×</button>
+        </div>
+        <nav class="channel-list" aria-label="Canais">
+          <button class="channel active" data-nav="hoje"><span>☀️</span><span>Hoje</span></button>
+          <button class="channel" data-nav="hortas"><span>🌿</span><span>Hortas</span></button>
+          <button class="channel" data-nav="tarefas"><span>✓</span><span>Tarefas</span><span class="badge" id="task-badge" hidden>0</span></button>
+          <button class="channel" data-nav="historico"><span>🕘</span><span>Histórico</span></button>
+          <div class="channel-divider"></div>
+          <button class="channel" data-nav="wiki"><span>📚</span><span>Wiki botânica</span></button>
+          <button class="channel" data-nav="backup"><span>💾</span><span>Backup</span></button>
+        </nav>
+      </aside>
 
-  <button id="fab" class="fab">➕</button>
+      <main class="main">
+        <header class="channel-header">
+          <button class="icon-button channel-header__menu" id="channel-menu" aria-label="Abrir menu">☰</button>
+          <div>
+            <h1 id="channel-title">Hoje</h1>
+            <p id="channel-subtitle">A tua fila rápida de trabalho</p>
+          </div>
+        </header>
+        <section class="content" id="app" aria-live="polite"></section>
+      </main>
+    </div>
 
-  <dialog id="modal-horta"></dialog>
-  <dialog id="modal-wiki"></dialog>
-  <dialog id="modal-forum"></dialog>
+    <nav class="mobile-tabs" aria-label="Navegação móvel">
+      <button class="mobile-tab active" data-nav="hoje"><span>☀️</span><span>Hoje</span></button>
+      <button class="mobile-tab" data-nav="hortas"><span>🌿</span><span>Hortas</span></button>
+      <button class="mobile-tab" data-nav="wiki"><span>📖</span><span>Wiki</span></button>
+      <button class="mobile-tab" data-nav="backup"><span>💾</span><span>Backup</span></button>
+    </nav>
 
-  <script type="module" src="./js/app.js"></script>
-
-</body>
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <script type="module" src="./js/app.js"></script>
+  </body>
 </html>

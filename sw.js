@@ -1,56 +1,57 @@
-const CACHE_NAME = 'raizdigital-v1';
-// Lista apenas o "esqueleto" essencial. 
-// O resto será guardado dinamicamente à medida que navegas.
+const CACHE_NAME = 'raizdigital-v2';
 const PRECACHE = [
   './',
   './index.html',
-  './css/style.css',
+  './manifest.json',
+  './css/base.css',
+  './css/layout.css',
+  './css/components.css',
   './js/app.js',
   './js/db.js',
+  './js/seed.js',
   './js/utils.js',
-  './manifest.json'
+  './icons/icon-192.svg',
+  './icons/icon-512.svg'
 ];
 
-// Instalação: Guarda o básico
-self.addEventListener('install', e => {
-  self.skipWaiting();
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE))
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting())
   );
 });
 
-// Ativação: Limpa caches antigos se mudares a versão
-self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys => Promise.all(
-      keys.map(key => {
-        if (key !== CACHE_NAME) return caches.delete(key);
-      })
-    ))
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys
+        .filter(key => key.startsWith('raizdigital-') && key !== CACHE_NAME)
+        .map(key => caches.delete(key))))
+      .then(() => self.clients.claim())
   );
 });
 
-// Estratégia: Cache First, falling back to Network
-// Isto garante que a app abra instantaneamente sem net.
-self.addEventListener('fetch', e => {
-  e.respondWith(
-    caches.match(e.request).then(cachedResponse => {
-      if (cachedResponse) return cachedResponse;
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
 
-      return fetch(e.request).then(networkResponse => {
-        // Se for um ficheiro do nosso site, guarda-o no cache para a próxima vez
-        if (e.request.url.startsWith(self.location.origin)) {
-          return caches.open(CACHE_NAME).then(cache => {
-            cache.put(e.request, networkResponse.clone());
-            return networkResponse;
-          });
+  event.respondWith(
+    caches.match(event.request).then(cached => {
+      if (cached) return cached;
+
+      return fetch(event.request).then(response => {
+        if (!response || response.status !== 200) return response;
+        if (event.request.url.startsWith(self.location.origin)) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
         }
-        return networkResponse;
+        return response;
+      }).catch(() => {
+        if (event.request.mode === 'navigate') {
+          return caches.match('./index.html');
+        }
+        return new Response('', { status: 503, statusText: 'Offline' });
       });
-    }).catch(() => {
-      // Se estiver offline e o ficheiro não estiver no cache (ex: uma imagem nova)
-      console.log('Ficheiro não encontrado no cache e sem rede.');
     })
   );
-  
 });
