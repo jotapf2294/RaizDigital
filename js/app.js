@@ -34,6 +34,7 @@ const CHANNELS = {
 };
 
 const app = document.querySelector('#app');
+const rail = document.querySelector('.rail');
 const drawer = document.querySelector('#app-drawer');
 const drawerBackdrop = document.querySelector('#drawer-backdrop');
 const channelTitle = document.querySelector('#channel-title');
@@ -140,6 +141,8 @@ function openDrawer() {
   drawer.inert = false;
   drawer.setAttribute('aria-hidden', 'false');
   drawer.classList.add('open');
+  document.body.classList.add('drawer-open');
+  if (rail) rail.inert = true;
   document.querySelector('#channel-menu')?.setAttribute('aria-expanded', 'true');
   drawerBackdrop.hidden = false;
   drawer.querySelector('[data-nav]')?.focus();
@@ -149,6 +152,8 @@ function closeDrawer(returnFocus = false) {
   const wasOpen = drawer.classList.contains('open');
   const shouldReturnFocus = returnFocus || drawer.contains(document.activeElement);
   drawer.classList.remove('open');
+  document.body.classList.remove('drawer-open');
+  if (rail) rail.inert = false;
   drawer.inert = true;
   drawer.setAttribute('aria-hidden', 'true');
   document.querySelector('#channel-menu')?.setAttribute('aria-expanded', 'false');
