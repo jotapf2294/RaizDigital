@@ -10,7 +10,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 12px 8px;
+  padding: calc(12px + var(--safe-top)) 8px 12px;
 }
 
 .rail__item {
@@ -36,7 +36,7 @@
   position: fixed;
   z-index: 30;
   left: var(--rail-width);
-  top: 0;
+  top: var(--safe-top);
   bottom: 0;
   width: var(--drawer-width);
   background: var(--sidebar);
@@ -82,15 +82,15 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: 64px minmax(0, 1fr);
+  grid-template-rows: calc(64px + var(--safe-top)) minmax(0, 1fr);
 }
 
 .channel-header {
-  height: 64px;
+  height: calc(64px + var(--safe-top));
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 20px;
+  padding: var(--safe-top) 20px 0;
   border-bottom: 1px solid var(--border);
   background: var(--main);
 }
@@ -159,12 +159,12 @@
   }
 
   .main {
-    grid-template-rows: 56px minmax(0, 1fr);
+    grid-template-rows: calc(56px + var(--safe-top)) minmax(0, 1fr);
   }
 
   .channel-header {
-    height: 56px;
-    padding: 0 12px;
+    height: calc(56px + var(--safe-top));
+    padding: var(--safe-top) 12px 0;
   }
 
   .content {

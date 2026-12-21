@@ -202,7 +202,7 @@ function renderPlantingForm(garden, bed, plants, plantings) {
       <div class="rotation-advice${selectedRotationAdvice.includes('⚠️') ? ' rotation-advice--warning' : ''}" id="rotation-advice" aria-live="polite">${selectedRotationAdvice}</div>
       <div class="wiki-form-grid planting-fields">
         <label class="form-field"><span>Data de sementeira (opcional)</span><input name="sownAt" type="date"></label>
-        <label class="form-field"><span>Data de plantação / transplante</span><input name="plantedAt" type="date" value="${dateInputValue()}"></label>
+        <label class="form-field"><span>Data de plantação / transplante (opcional)</span><input name="plantedAt" type="date"><small class="form-help">Indica pelo menos a sementeira ou a plantação/transplante.</small></label>
         <label class="form-field"><span>Data de germinação (opcional)</span><input name="germinatedAt" type="date"></label>
         <label class="form-field"><span>Previsão de colheita (opcional)</span><input name="expectedHarvestAt" type="date"></label>
         <label class="form-field"><span>Quantidade</span><input name="quantity" type="number" min="1" step="1" value="1" required></label>
@@ -381,22 +381,24 @@ export async function renderGardens(root) {
         || (itemBedId && bedIds.has(String(itemBedId)));
     });
     const plantingIds = new Set(linkedPlantings.map(item => String(item.id)));
-    const [tasks, interventions, history, costs, waterLogs] = await Promise.all([
+    const [tasks, interventions, history, costs, waterLogs, harvests] = await Promise.all([
       DB.getAll(STORES.TASKS),
       DB.getAll(STORES.INTERVENTIONS),
       DB.getAll(STORES.HISTORY),
       DB.getAll(STORES.COSTS),
-      DB.getAll(STORES.WATER_LOGS)
+      DB.getAll(STORES.WATER_LOGS),
+      DB.getAll(STORES.HARVESTS)
     ]);
     const relatedTasks = tasks.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
     const relatedInterventions = interventions.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
     const relatedHistory = history.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
     const relatedCosts = costs.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
     const relatedWaterLogs = waterLogs.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
+    const relatedHarvests = harvests.filter(item => relatedToBeds(item, bedIds, garden.id, plantingIds, includeGarden));
     const scope = includeGarden
       ? `a horta “${garden.nome}” e os seus ${branchBeds.length} canteiro(s)`
       : `o canteiro “${branchBeds[0]?.nome || ''}”`;
-    const prompt = `Apagar ${scope}, ${linkedPlantings.length} cultivo(s), ${relatedTasks.length} tarefa(s), ${relatedInterventions.length + relatedHistory.length} registo(s) de atividade, ${relatedCosts.length} despesa(s) e ${relatedWaterLogs.length} registo(s) de água? Os itens poderão ser recuperados pela Lixeira durante 30 dias.`;
+    const prompt = `Apagar ${scope}, ${linkedPlantings.length} cultivo(s), ${relatedTasks.length} tarefa(s), ${relatedInterventions.length + relatedHistory.length} registo(s) de atividade, ${relatedCosts.length} despesa(s), ${relatedWaterLogs.length} registo(s) de água e ${relatedHarvests.length} colheita(s)? Os itens poderão ser recuperados pela Lixeira durante 30 dias.`;
     if (!confirm(prompt)) return false;
 
     const records = [
@@ -406,7 +408,8 @@ export async function renderGardens(root) {
       ...relatedInterventions.map(item => ({ store: STORES.INTERVENTIONS, id: item.id })),
       ...relatedHistory.map(item => ({ store: STORES.HISTORY, id: item.id })),
       ...relatedCosts.map(item => ({ store: STORES.COSTS, id: item.id })),
-      ...relatedWaterLogs.map(item => ({ store: STORES.WATER_LOGS, id: item.id }))
+      ...relatedWaterLogs.map(item => ({ store: STORES.WATER_LOGS, id: item.id })),
+      ...relatedHarvests.map(item => ({ store: STORES.HARVESTS, id: item.id }))
     ];
     if (includeGarden) records.push({ store: STORES.GARDENS, id: garden.id });
 
@@ -463,7 +466,7 @@ export async function renderGardens(root) {
         ? { ...planting, status: 'concluido', stage: 'concluido', endedAt: today, updatedAt: now }
         : planting.stage === 'semeado'
           ? { ...planting, stage: 'germinado', germinatedAt: today, updatedAt: now }
-          : { ...planting, stage: 'transplantado', transplantedAt: today, plantedAt: now, updatedAt: now };
+          : { ...planting, stage: 'transplantado', transplantedAt: today, plantedAt: planting.plantedAt || now, updatedAt: now };
       try {
         await DB.put(STORES.PLANTINGS, updated);
         plantings = plantings.map(item => String(item.id) === String(updated.id) ? updated : item);
@@ -525,25 +528,28 @@ export async function renderGardens(root) {
         const planting = plantings.find(item => String(item.id) === button.dataset.id);
         if (planting) {
           try {
-            const [tasks, interventions, history, costs] = await Promise.all([
+            const [tasks, interventions, history, costs, harvests] = await Promise.all([
               DB.getAll(STORES.TASKS),
               DB.getAll(STORES.INTERVENTIONS),
               DB.getAll(STORES.HISTORY),
-              DB.getAll(STORES.COSTS)
+              DB.getAll(STORES.COSTS),
+              DB.getAll(STORES.HARVESTS)
             ]);
             const isLinked = item => String(item.plantingId || item.planting_id) === String(planting.id);
             const linkedTasks = tasks.filter(isLinked);
             const linkedInterventions = interventions.filter(isLinked);
             const linkedHistory = history.filter(isLinked);
             const linkedCosts = costs.filter(isLinked);
-            const message = `Remover este cultivo, ${linkedTasks.length} tarefa(s), ${linkedInterventions.length + linkedHistory.length} registo(s) de atividade e ${linkedCosts.length} despesa(s)?`;
+            const linkedHarvests = harvests.filter(isLinked);
+            const message = `Remover este cultivo, ${linkedTasks.length} tarefa(s), ${linkedInterventions.length + linkedHistory.length} registo(s) de atividade, ${linkedCosts.length} despesa(s) e ${linkedHarvests.length} colheita(s)?`;
             if (!confirm(message)) break;
             await DB.deleteBatch([
               { store: STORES.PLANTINGS, id: planting.id },
               ...linkedTasks.map(item => ({ store: STORES.TASKS, id: item.id })),
               ...linkedInterventions.map(item => ({ store: STORES.INTERVENTIONS, id: item.id })),
               ...linkedHistory.map(item => ({ store: STORES.HISTORY, id: item.id })),
-              ...linkedCosts.map(item => ({ store: STORES.COSTS, id: item.id }))
+              ...linkedCosts.map(item => ({ store: STORES.COSTS, id: item.id })),
+              ...linkedHarvests.map(item => ({ store: STORES.HARVESTS, id: item.id }))
             ]);
             plantings = plantings.filter(item => item.id !== planting.id);
             refreshList();

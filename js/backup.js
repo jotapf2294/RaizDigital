@@ -1,4 +1,5 @@
 import { DB, DB_VERSION, STORES, initDB } from './db.js';
+import { convertLegacyData, isLegacyBackup } from './legacy.js';
 
 const FORMAT = 'raizdigital-full-backup';
 const FORMAT_VERSION = 1;
@@ -13,7 +14,8 @@ const STORE_INTRODUCED_IN = Object.freeze({
   [STORES.INVENTORY]: 9,
   [STORES.SOIL_LOGS]: 9,
   [STORES.WATER_LOGS]: 10,
-  [STORES.COSTS]: 10
+  [STORES.COSTS]: 10,
+  [STORES.LEGACY]: 11
 });
 
 function bytesToBase64(bytes) {
@@ -247,6 +249,61 @@ export async function createEncryptedBackup(passphrase) {
   };
 }
 
+function validateStoreRecords(storeName, records) {
+  const ids = new Set();
+  records.forEach(record => {
+    if (!record || Array.isArray(record) || typeof record !== 'object' || record.id === null || record.id === undefined
+      || !['string', 'number'].includes(typeof record.id)) {
+      throw new Error(`Foi encontrado um registo inválido na área “${storeName}”.`);
+    }
+    const key = `${typeof record.id}:${record.id}`;
+    if (ids.has(key)) throw new Error(`O backup contém IDs repetidos na área “${storeName}”.`);
+    ids.add(key);
+    if (storeName === STORES.ATTACHMENTS && !(record.blob instanceof Blob)) {
+      throw new Error('Um anexo do backup não contém os seus dados binários.');
+    }
+    if (storeName === STORES.PEST_LOGS && (!Array.isArray(record.photos)
+      || record.photos.some(photo => !photo || typeof photo !== 'object' || !(photo.blob instanceof Blob)))) {
+      throw new Error('Um registo de pragas contém uma fotografia inválida.');
+    }
+  });
+}
+
+function legacyRecord(record, fallbackId) {
+  if (!record || Array.isArray(record) || typeof record !== 'object') {
+    throw new Error('O backup antigo contém um registo inválido.');
+  }
+  return { ...record, id: record.id ?? fallbackId };
+}
+
+function parseLegacyBackup(backup) {
+  const converted = convertLegacyData(backup);
+  const stores = Object.fromEntries(Object.values(STORES).map(name => [name, []]));
+  stores[STORES.WIKI] = (Array.isArray(backup.wiki) ? backup.wiki : [])
+    .map((record, index) => legacyRecord(record, `legacy-wiki-${index}`));
+  stores[STORES.GARDENS] = converted.gardens;
+  stores[STORES.PLANTINGS] = converted.plantings;
+  stores[STORES.HARVESTS] = converted.harvests;
+  stores[STORES.HISTORY] = converted.history;
+  stores[STORES.LEGACY] = converted.legacy;
+
+  Object.values(STORES).forEach(storeName => {
+    if (!Array.isArray(backup[storeName]) || stores[storeName].length) return;
+    stores[storeName] = backup[storeName].map((record, index) => legacyRecord(record, `legacy-${storeName}-${index}`));
+  });
+
+  Object.entries(stores).forEach(([storeName, records]) => validateStoreRecords(storeName, records));
+  return {
+    exportedAt: new Date().toISOString(),
+    schemaVersion: DB_VERSION,
+    encrypted: false,
+    legacy: true,
+    stores,
+    storeCounts: Object.fromEntries(Object.values(STORES).map(name => [name, stores[name].length])),
+    totalRecords: Object.values(stores).reduce((total, records) => total + records.length, 0)
+  };
+}
+
 export async function parseBackup(text, passphrase = '') {
   let backup;
   try {
@@ -255,6 +312,7 @@ export async function parseBackup(text, passphrase = '') {
     throw new Error('O ficheiro não contém um JSON válido.');
   }
   if (!backup || Array.isArray(backup) || typeof backup !== 'object') throw new Error('A estrutura do backup é inválida.');
+  if (isLegacyBackup(backup)) return parseLegacyBackup(backup);
   let encrypted = false;
   if (backup.format === ENCRYPTED_FORMAT) {
     if (backup.formatVersion !== ENCRYPTED_FORMAT_VERSION
@@ -316,23 +374,7 @@ export async function parseBackup(text, passphrase = '') {
     }
     if (!Array.isArray(backup.stores[storeName])) throw new Error(`A lista de dados “${storeName}” está inválida.`);
     stores[storeName] = await Promise.all(backup.stores[storeName].map(decodeValue));
-    const ids = new Set();
-    stores[storeName].forEach(record => {
-      if (!record || Array.isArray(record) || typeof record !== 'object' || record.id === null || record.id === undefined
-        || !['string', 'number'].includes(typeof record.id)) {
-        throw new Error(`Foi encontrado um registo inválido na área “${storeName}”.`);
-      }
-      const key = `${typeof record.id}:${record.id}`;
-      if (ids.has(key)) throw new Error(`O backup contém IDs repetidos na área “${storeName}”.`);
-      ids.add(key);
-      if (storeName === STORES.ATTACHMENTS && !(record.blob instanceof Blob)) {
-        throw new Error('Um anexo do backup não contém os seus dados binários.');
-      }
-      if (storeName === STORES.PEST_LOGS && (!Array.isArray(record.photos)
-        || record.photos.some(photo => !photo || typeof photo !== 'object' || !(photo.blob instanceof Blob)))) {
-        throw new Error('Um registo de pragas contém uma fotografia inválida.');
-      }
-    });
+    validateStoreRecords(storeName, stores[storeName]);
   }
 
   return {

@@ -17,7 +17,8 @@ const STORE_LABELS = {
   [STORES.INVENTORY]: 'Inventário',
   [STORES.SOIL_LOGS]: 'Registos do solo',
   [STORES.WATER_LOGS]: 'Diário de rega e chuva',
-  [STORES.COSTS]: 'Custos'
+  [STORES.COSTS]: 'Custos',
+  [STORES.LEGACY]: 'Dados antigos (arquivo)'
 };
 
 function formatDate(value) {

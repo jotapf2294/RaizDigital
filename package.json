@@ -1,0 +1,17 @@
+{
+  "name": "raizdigital",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PWA offline-first para gestão de hortas e cultivos",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "check:modules": "node scripts/check-modules.mjs",
+    "check:sw": "node scripts/check-sw-precache.mjs",
+    "check": "npm run check:modules && npm run check:sw && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

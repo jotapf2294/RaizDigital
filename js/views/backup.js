@@ -24,7 +24,8 @@ const STORE_LABELS = {
   [STORES.INVENTORY]: 'Inventário',
   [STORES.SOIL_LOGS]: 'Registos do solo',
   [STORES.WATER_LOGS]: 'Diário de rega e chuva',
-  [STORES.COSTS]: 'Custos'
+  [STORES.COSTS]: 'Custos',
+  [STORES.LEGACY]: 'Dados antigos (arquivo)'
 };
 
 function download(blob, fileName) {
@@ -94,6 +95,12 @@ export async function renderBackup(root) {
           <button class="button button-secondary" type="button" data-action="enable-backup-notifications">Ativar notificações do navegador</button>
           <p class="backup-notification-status" id="backup-notification-status" role="status"></p>
         </section>
+        <section>
+          <div class="backup-section-heading"><div><p class="eyebrow">ARMAZENAMENTO LOCAL</p><h3>Proteção contra limpeza automática</h3></div></div>
+          <p class="muted">Pede ao navegador para manter os dados mesmo quando o espaço do dispositivo estiver sob pressão. Isto reduz o risco de despejo automático, mas não substitui um backup.</p>
+          <button class="button button-secondary" type="button" data-action="request-persistent-storage">Pedir armazenamento persistente</button>
+          <p class="backup-notification-status" id="storage-persistence-status" role="status">A verificar…</p>
+        </section>
       </article>
       <article class="card backup-inventory">
         <div class="backup-section-heading"><div><p class="eyebrow">INCLUÍDO NO FICHEIRO</p><h3>Dados locais abrangidos</h3></div><span class="backup-count">${Object.values(currentCounts).reduce((total, count) => total + count, 0)} registos</span></div>
@@ -114,7 +121,7 @@ export async function renderBackup(root) {
           <p class="backup-status" id="backup-status" role="status" aria-live="polite">Escolhe um ficheiro JSON para verificar antes de importar.</p>
         </div>
         <section class="backup-preview" id="backup-preview" hidden>
-          <div class="backup-section-heading"><div><p class="eyebrow">VALIDAÇÃO CONCLUÍDA</p><h3>Resumo do ficheiro</h3></div><span class="backup-integrity">✓ Integridade verificada</span></div>
+          <div class="backup-section-heading"><div><p class="eyebrow">VALIDAÇÃO CONCLUÍDA</p><h3>Resumo do ficheiro</h3></div><span class="backup-integrity" id="backup-integrity">✓ Integridade verificada</span></div>
           <p id="backup-metadata"></p>
           <div id="backup-import-counts"></div>
           <div class="backup-safety">
@@ -148,6 +155,27 @@ export async function renderBackup(root) {
   function setStatus(message, state = '') {
     status.textContent = message;
     status.className = `backup-status${state ? ` backup-status--${state}` : ''}`;
+  }
+
+  async function updateStorageStatus() {
+    const storageStatus = root.querySelector('#storage-persistence-status');
+    const storageButton = root.querySelector('[data-action="request-persistent-storage"]');
+    if (!storageStatus || !storageButton) return;
+    if (!navigator.storage?.persist) {
+      storageStatus.textContent = 'Este navegador não disponibiliza armazenamento persistente.';
+      storageButton.disabled = true;
+      return;
+    }
+    try {
+      const persisted = await navigator.storage.persisted?.();
+      const estimate = navigator.storage.estimate ? await navigator.storage.estimate() : null;
+      storageStatus.textContent = `${persisted ? 'Armazenamento persistente ativo.' : 'Armazenamento ainda não persistente.'}${estimate ? ` ${formatBytes(estimate.usage || 0)} usados${estimate.quota ? ` de ${formatBytes(estimate.quota)}` : ''}.` : ''}`;
+      storageButton.disabled = Boolean(persisted);
+      storageButton.textContent = persisted ? 'Armazenamento protegido' : 'Pedir armazenamento persistente';
+    } catch (error) {
+      console.error(error);
+      storageStatus.textContent = 'Não foi possível consultar o estado do armazenamento local.';
+    }
   }
 
   function updateModeHelp() {
@@ -235,6 +263,21 @@ export async function renderBackup(root) {
         }
         break;
       }
+      case 'request-persistent-storage': {
+        button.disabled = true;
+        try {
+          const granted = await navigator.storage?.persist?.();
+          showToast(granted
+            ? 'O navegador concedeu armazenamento persistente.'
+            : 'O navegador não concedeu armazenamento persistente; mantém os backups regulares.');
+        } catch (error) {
+          console.error(error);
+          showToast('Não foi possível pedir armazenamento persistente.');
+        } finally {
+          await updateStorageStatus();
+        }
+        break;
+      }
       case 'validate-backup': {
         const file = fileInput.files[0];
         if (!file) {
@@ -251,8 +294,11 @@ export async function renderBackup(root) {
             : await createBackup();
           pendingRestore = validated;
           safetyBackup = safety;
+          root.querySelector('#backup-integrity').textContent = validated.legacy
+            ? 'Formato antigo convertido'
+            : '✓ Integridade verificada';
           root.querySelector('#backup-metadata').textContent =
-            `Criado em ${formatDate(validated.exportedAt)} · versão de dados ${validated.schemaVersion} · ${validated.totalRecords} registos no total${validated.encrypted ? ' · encriptado' : ''}.`;
+            `${validated.legacy ? 'Backup antigo convertido para o formato atual' : `Criado em ${formatDate(validated.exportedAt)}`} · versão de dados ${validated.schemaVersion} · ${validated.totalRecords} registos no total${validated.encrypted ? ' · encriptado' : ''}.`;
           root.querySelector('#backup-import-counts').innerHTML = storeSummary(validated.storeCounts);
           root.querySelector('#backup-safety-description').textContent = validated.encrypted
             ? 'A cópia atual também será encriptada com a mesma palavra-passe. Descarrega-a e guarda-a fora do dispositivo antes de continuar.'
@@ -307,4 +353,5 @@ export async function renderBackup(root) {
 
   updateModeHelp();
   updateBackupReminderSettings(root);
+  updateStorageStatus();
 }

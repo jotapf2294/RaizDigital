@@ -38,12 +38,19 @@ export async function ensureWikiSeed() {
   const existing = await DB.get(STORES.META, 'wiki.seed');
   if (existing?.version === 1) return false;
 
-  await Promise.all(WIKI_SEED.map(plant => DB.put(STORES.WIKI, plant)));
+  let added = false;
+  for (const plant of WIKI_SEED) {
+    const existing = await DB.get(STORES.WIKI, plant.id);
+    if (!existing) {
+      await DB.put(STORES.WIKI, plant);
+      added = true;
+    }
+  }
   await DB.put(STORES.META, {
     id: 'wiki.seed',
     version: 1,
     count: WIKI_SEED.length,
     updatedAt: WIKI_UPDATED_AT
   });
-  return true;
+  return added;
 }

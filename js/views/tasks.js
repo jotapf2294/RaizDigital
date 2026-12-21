@@ -139,24 +139,33 @@ function updateTaskBadge(tasks) {
   badge.hidden = count === 0;
 }
 
+function forecastDayForToday(forecast) {
+  const today = todayValue();
+  return (forecast?.daily || []).find(day => day.date === today) || null;
+}
+
 function renderWeatherForecast(forecast, tasks) {
   if (!forecast?.daily?.length) return '';
-  const today = forecast.daily[0];
-  const advice = weatherAdvice(today);
-  const wateringTasks = tasks.filter(task => taskStatus(task) === 'pending'
-    && taskType(task).toLocaleLowerCase('pt-PT') === 'rega'
-    && taskDueDate(task) === todayValue());
-  const action = advice.kind === 'rain' && wateringTasks.length
+  const today = forecastDayForToday(forecast);
+  const advice = today ? weatherAdvice(today) : null;
+  const wateringTasks = today
+    ? tasks.filter(task => taskStatus(task) === 'pending'
+      && taskType(task).toLocaleLowerCase('pt-PT') === 'rega'
+      && taskDueDate(task) === todayValue())
+    : [];
+  const action = advice?.kind === 'rain' && wateringTasks.length
     ? `<button class="button button-secondary" type="button" data-action="postpone-weather-watering">Adiar ${wateringTasks.length} rega(s) de hoje para amanhã</button>`
-    : advice.kind === 'heat'
+    : advice?.kind === 'heat'
       ? '<button class="button button-secondary" type="button" data-action="create-weather-check">Criar tarefa para verificar a humidade do solo</button>'
       : '';
+  const visibleDays = forecast.daily.filter(day => day.date >= todayValue());
+  if (!visibleDays.length) return '';
   return `
-    <div class="weather-advice weather-advice--${advice.kind}">
+    ${advice ? `<div class="weather-advice weather-advice--${advice.kind}">
       <div><strong>${escapeHTML(advice.title)}</strong><p>${escapeHTML(advice.message)}</p></div>
       ${action}
-    </div>
-    <div class="weather-days">${forecast.daily.map(day => `
+    </div>` : ''}
+    <div class="weather-days">${visibleDays.map(day => `
       <div class="weather-day">
         <strong>${escapeHTML(new Date(`${day.date}T12:00:00`).toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric' }))}</strong>
         <span>${Math.round(day.maxTemperatureC)} °C</span>
@@ -497,7 +506,7 @@ export async function renderTasks(root) {
         break;
       }
       case 'create-weather-check': {
-        const todayForecast = currentWeatherForecast()?.daily?.[0];
+        const todayForecast = forecastDayForToday(currentWeatherForecast());
         if (!todayForecast) break;
         try {
           const now = Date.now();

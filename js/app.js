@@ -64,48 +64,76 @@ function renderEmpty(channel) {
   `;
 }
 
-async function navigate(channelName) {
+let navigationQueue = Promise.resolve();
+
+function navigate(channelName) {
+  const target = CHANNELS[channelName] ? channelName : 'hoje';
+  navigationQueue = navigationQueue
+    .then(() => renderChannel(target))
+    .catch(error => {
+      console.error('Não foi possível abrir a vista.', error);
+      app.innerHTML = `
+        <article class="card">
+          <h2>Não foi possível abrir esta vista</h2>
+          <p class="muted">${escapeHTML(error instanceof Error ? error.message : 'Erro desconhecido')}</p>
+        </article>
+      `;
+    });
+  return navigationQueue;
+}
+
+async function renderChannel(channelName) {
   const channel = CHANNELS[channelName] || CHANNELS.hoje;
   channelTitle.textContent = channel.title;
   channelSubtitle.textContent = channel.subtitle;
 
   document.querySelectorAll('[data-nav]').forEach(button => {
-    button.classList.toggle('active', button.dataset.nav === channelName);
+    const active = button.dataset.nav === channelName;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   });
 
-  if (channelName === 'wiki') {
-    await renderWiki(app);
-  } else if (channelName === 'hortas') {
-    await renderGardens(app);
-  } else if (channelName === 'lua') {
-    await renderLunarCalendar(app);
-  } else if (channelName === 'caderno') {
-    await renderLibrary(app);
-  } else if (channelName === 'tarefas') {
-    await renderTasks(app);
-  } else if (channelName === 'agua') {
-    await renderWaterDiary(app);
-  } else if (channelName === 'hoje') {
-    await renderToday(app);
-  } else if (channelName === 'backup') {
-    await renderBackup(app);
-  } else if (channelName === 'lixeira') {
-    await renderTrash(app);
-  } else if (channelName === 'pragas') {
-    await renderPestJournal(app);
-  } else if (channelName === 'colheitas') {
-    await renderHarvests(app);
-  } else if (channelName === 'rendimento') {
-    await renderEconomics(app);
-  } else if (channelName === 'inventario') {
-    await renderInventory(app);
-  } else if (channelName === 'historico') {
-    await renderTimeline(app);
-  } else {
-    app.innerHTML = renderEmpty(channel);
+  try {
+    if (channelName === 'wiki') {
+      await renderWiki(app);
+    } else if (channelName === 'hortas') {
+      await renderGardens(app);
+    } else if (channelName === 'lua') {
+      await renderLunarCalendar(app);
+    } else if (channelName === 'caderno') {
+      await renderLibrary(app);
+    } else if (channelName === 'tarefas') {
+      await renderTasks(app);
+    } else if (channelName === 'agua') {
+      await renderWaterDiary(app);
+    } else if (channelName === 'hoje') {
+      await renderToday(app);
+    } else if (channelName === 'backup') {
+      await renderBackup(app);
+    } else if (channelName === 'lixeira') {
+      await renderTrash(app);
+    } else if (channelName === 'pragas') {
+      await renderPestJournal(app);
+    } else if (channelName === 'colheitas') {
+      await renderHarvests(app);
+    } else if (channelName === 'rendimento') {
+      await renderEconomics(app);
+    } else if (channelName === 'inventario') {
+      await renderInventory(app);
+    } else if (channelName === 'historico') {
+      await renderTimeline(app);
+    } else {
+      app.innerHTML = renderEmpty(channel);
+    }
+    try {
+      localStorage.setItem('raizdigital.channel', channelName);
+    } catch (error) {
+      console.warn('Não foi possível guardar o último canal aberto.', error);
+    }
+  } finally {
+    closeDrawer();
   }
-  localStorage.setItem('raizdigital.channel', channelName);
-  closeDrawer();
 }
 
 function openDrawer() {
@@ -128,6 +156,24 @@ function closeDrawer(returnFocus = false) {
   if (shouldReturnFocus && wasOpen) document.querySelector('#channel-menu')?.focus();
 }
 
+function trapDrawerFocus(event) {
+  const focusable = [...drawer.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+    .filter(element => !element.hidden);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  } else if (!drawer.contains(document.activeElement)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 async function init() {
   try {
     await initDB();
@@ -144,10 +190,19 @@ async function init() {
     document.querySelector('#channel-menu').addEventListener('click', openDrawer);
     drawerBackdrop.addEventListener('click', () => closeDrawer(true));
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && drawer.classList.contains('open')) closeDrawer(true);
+      if (event.key === 'Escape' && drawer.classList.contains('open')) {
+        closeDrawer(true);
+        return;
+      }
+      if (event.key === 'Tab' && drawer.classList.contains('open')) trapDrawerFocus(event);
     });
 
-    const channel = localStorage.getItem('raizdigital.channel') || 'hoje';
+    let channel = 'hoje';
+    try {
+      channel = localStorage.getItem('raizdigital.channel') || 'hoje';
+    } catch (error) {
+      console.warn('Não foi possível ler o último canal aberto.', error);
+    }
     await navigate(CHANNELS[channel] ? channel : 'hoje');
 
     if ('serviceWorker' in navigator) {

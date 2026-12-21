@@ -1,5 +1,7 @@
+import { convertLegacyData, LEGACY_STORES } from './legacy.js';
+
 export const DB_NAME = 'RaizDigitalDB';
-export const DB_VERSION = 10;
+export const DB_VERSION = 11;
 export const TRASH_RETENTION_DAYS = 30;
 
 export const STORES = Object.freeze({
@@ -19,10 +21,18 @@ export const STORES = Object.freeze({
   INVENTORY: 'inventory',
   SOIL_LOGS: 'soil_logs',
   WATER_LOGS: 'water_logs',
-  COSTS: 'costs'
+  COSTS: 'costs',
+  LEGACY: 'legacy'
 });
 
 let database;
+
+function putIfMissing(store, record) {
+  const existing = store.get(record.id);
+  existing.onsuccess = () => {
+    if (!existing.result) store.put(record);
+  };
+}
 
 export function initDB() {
   if (database) return Promise.resolve(database);
@@ -39,33 +49,44 @@ export function initDB() {
         }
       });
 
-      if (db.objectStoreNames.contains('zonas')) {
-        const oldZones = transaction.objectStore('zonas').getAll();
-        oldZones.onsuccess = () => {
-          const gardens = transaction.objectStore(STORES.GARDENS);
-          oldZones.result.forEach(zone => {
-            const existing = gardens.get(zone.id);
-            existing.onsuccess = () => {
-              if (!existing.result) {
-                gardens.add({
-                  ...zone,
-                  category: zone.tipo || 'Horta',
-                  areaM2: zone.area_m2 || 0,
-                  tags: [],
-                  migratedFrom: 'zonas-v1'
-                });
-              }
-            };
-          });
-        };
+      const legacyStoreNames = LEGACY_STORES.filter(storeName => db.objectStoreNames.contains(storeName));
+      if (legacyStoreNames.length) {
+        const legacyData = {};
+        const storesToRead = [...legacyStoreNames, STORES.WIKI];
+        let remaining = storesToRead.length;
+        storesToRead.forEach(storeName => {
+          const request = transaction.objectStore(storeName).getAll();
+          request.onsuccess = () => {
+            legacyData[storeName] = request.result;
+            remaining -= 1;
+            if (remaining !== 0) return;
+
+            const converted = convertLegacyData(legacyData);
+            const gardens = transaction.objectStore(STORES.GARDENS);
+            const plantings = transaction.objectStore(STORES.PLANTINGS);
+            const harvests = transaction.objectStore(STORES.HARVESTS);
+            const history = transaction.objectStore(STORES.HISTORY);
+            const legacy = transaction.objectStore(STORES.LEGACY);
+            converted.gardens.forEach(record => putIfMissing(gardens, record));
+            converted.plantings.forEach(record => putIfMissing(plantings, record));
+            converted.harvests.forEach(record => putIfMissing(harvests, record));
+            converted.history.forEach(record => putIfMissing(history, record));
+            converted.legacy.forEach(record => legacy.put(record));
+            legacyStoreNames.forEach(name => db.deleteObjectStore(name));
+          };
+        });
       }
     };
 
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
-      database = request.result;
-      database.onversionchange = () => database.close();
-      resolve(database);
+      const openedDatabase = request.result;
+      database = openedDatabase;
+      openedDatabase.onversionchange = () => {
+        openedDatabase.close();
+        if (database === openedDatabase) database = undefined;
+      };
+      resolve(openedDatabase);
     };
   });
 }
@@ -89,7 +110,7 @@ function newId() {
 function deletedRecordTitle(storeName, record) {
   return record.title || record.nome || record.name || record.pestName || record.cropName || record.itemName || record.description
     || record.action || record.plantName || record.nome_planta
-    || record.id || storeName;
+    || (record.id ?? storeName);
 }
 
 function uniqueRecords(records) {
@@ -147,14 +168,14 @@ export const DB = {
   },
 
   put(storeName, value) {
-    if (!value || typeof value !== 'object' || !value.id) {
+    if (!value || typeof value !== 'object' || value.id === undefined || value.id === null) {
       return Promise.reject(new Error(`Item inválido para ${storeName}`));
     }
     return execute(storeName, 'readwrite', store => store.put(value));
   },
 
   add(storeName, value) {
-    if (!value || typeof value !== 'object' || !value.id) {
+    if (!value || typeof value !== 'object' || value.id === undefined || value.id === null) {
       return Promise.reject(new Error(`Item inválido para ${storeName}`));
     }
     return execute(storeName, 'readwrite', store => store.add(value));

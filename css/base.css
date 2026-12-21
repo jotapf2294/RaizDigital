@@ -7,7 +7,7 @@
   --elevated: #232428;
   --text: #f2f3f5;
   --text-secondary: #b5bac1;
-  --muted: #80848e;
+  --muted: #a0a5b0;
   --primary: #5865f2;
   --primary-hover: #4752c4;
   --success: #23a55a;
@@ -18,6 +18,7 @@
   --radius: 12px;
   --rail-width: 72px;
   --drawer-width: 240px;
+  --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   background: var(--main);
@@ -49,4 +50,13 @@ button {
 :focus-visible {
   outline: 3px solid rgba(88, 101, 242, 0.75);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

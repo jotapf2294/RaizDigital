@@ -1,4 +1,5 @@
-const CACHE_NAME = 'raizdigital-v20';
+// Sobe esta versão sempre que alterares recursos estáticos.
+const CACHE_NAME = 'raizdigital-v21';
 const PRECACHE = [
   './',
   './index.html',
@@ -10,6 +11,7 @@ const PRECACHE = [
   './js/backup-reminders.js',
   './js/weather.js',
   './js/db.js',
+  './js/legacy.js',
   './js/seed.js',
   './js/utils.js',
   './js/views/wiki.js',
@@ -27,7 +29,9 @@ const PRECACHE = [
   './js/views/water.js',
   './js/views/economics.js',
   './icons/icon-192.svg',
-  './icons/icon-512.svg'
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', event => {

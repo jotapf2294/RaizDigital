@@ -1,4 +1,4 @@
-# 🌿 RaizDigital v1
+# 🌿 RaizDigital v2
 
 **RaizDigital** é uma Progressive Web App (PWA)
 
@@ -10,11 +10,15 @@ A primeira instalação/abertura deve ser feita online para a aplicação guarda
 
 ## 🚀 Funcionalidades Principais
 
-### 🌱 Gestão da Horta 
+### 🌱 Gestão da horta
 
-### 📖 Wiki & Livro de Notas
+Hortas, canteiros, cultivos, tarefas, regas, colheitas, inventário e rendimento.
 
-### ⚙️ Configurações & Dados
+### 📖 Wiki e caderno
+
+Fichas botânicas, calendário lunar, diário de pragas e caderno com anexos.
+
+### ⚙️ Configurações e dados
 
 Os dados são mantidos localmente no navegador. A área **Backup** permite exportar JSON completo, opcionalmente protegido com AES-GCM e palavra-passe, e importar backups existentes. Backups JSON não encriptados da versão anterior continuam compatíveis.
 
@@ -27,4 +31,70 @@ O **Diário de pragas e doenças** guarda observações e fotografias localmente
 Em **Hortas**, cada cultivo pode registar sementeira, germinação, transplante e previsão de colheita; a aplicação avisa quando a mesma família botânica está ativa ou foi cultivada nos últimos três anos no mesmo canteiro. **Diário de água** separa litros de rega e milímetros de chuva, com totais dos últimos 30 dias. Em **Rendimento**, podes registar despesas e atribuir um valor por unidade às colheitas para consultar receita, custos, saldo estimado e produção por canteiro. O Diário da horta inclui também rega, chuva e despesas. Os novos registos locais fazem parte dos backups completos e da Lixeira.
 
 ## 🛠️ Stack Tecnológica
+
+- HTML, CSS e JavaScript moderno (ES modules), sem framework.
+- IndexedDB para os dados locais.
+- Service Worker para o funcionamento offline.
+- Open-Meteo para a previsão meteorológica (opcional).
+- Sem dependências de runtime.
+
+## ▶️ Como executar localmente
+
+A app usa ES modules, IndexedDB e Service Worker, por isso não abras o `index.html` diretamente por `file://`. Serve a pasta por HTTP:
+
+```bash
+npx serve .
+# ou
+python -m http.server 8080
+```
+
+Depois abre `http://localhost:8080`. O Service Worker só funciona em `localhost` ou HTTPS.
+
+## 🧱 Estrutura
+
+- `index.html` — shell da aplicação.
+- `js/app.js` — navegação e arranque.
+- `js/db.js` — IndexedDB, transações, lixeira e migrações.
+- `js/legacy.js` — conversão de dados da versão antiga.
+- `js/backup.js` — exportação, validação, encriptação e restauro.
+- `js/views/` — uma vista por funcionalidade.
+- `css/` — base, layout e componentes.
+- `sw.js` — cache offline.
+- `tests/` e `scripts/` — testes e verificações de manutenção.
+
+## 🔐 Dados e privacidade
+
+- Os dados ficam no dispositivo, em IndexedDB. Não há conta nem sincronização automática.
+- O backup pode ser exportado em JSON ou protegido com palavra-passe (AES-GCM + PBKDF2).
+- Na v1, zonas, cultivos e diário são convertidos para o modelo atual; os restantes dados antigos ficam preservados no arquivo `legacy`.
+- A localização só é pedida quando ativada, e as coordenadas só são enviadas ao Open-Meteo quando se atualiza a previsão.
+
+## 🧪 Verificação e testes
+
+Requer Node.js 20 ou superior:
+
+```bash
+npm test
+npm run check:modules
+npm run check:sw
+npm run check
+```
+
+`npm test` corre os testes com o test runner nativo do Node. `npm run check:modules` valida a sintaxe de todos os módulos. `npm run check:sw` confirma que o pré-cache do Service Worker contém exatamente os recursos ativos.
+
+## 📦 Versões e compatibilidade
+
+- Versão dos dados: `DB_VERSION` em `js/db.js` (atualmente 11).
+- Cache offline: `CACHE_NAME` em `sw.js`.
+- Backups do formato atual incluem versão, assinatura SHA-256 e validação por área de dados.
+- Backups JSON da v1 são reconhecidos e convertidos durante a importação.
+- É necessário um navegador com IndexedDB, ES modules, Service Worker e Web Crypto (para backups encriptados).
+
+## 🤝 Contribuição
+
+Mantém as alterações pequenas, corre `npm run check` antes de submeter e não introduzas dependências de runtime sem necessidade. Sobe `CACHE_NAME` em `sw.js` quando alterares recursos estáticos. Para alterações ao modelo de dados, atualiza `DB_VERSION`, as migrações e os testes de backup.
+
+## 📄 Licença
+
+MIT. Ver `LICENSE`.
 

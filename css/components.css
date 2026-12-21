@@ -1,5 +1,5 @@
 .channel-list {
-  padding: 10px 8px;
+  padding: 10px 8px calc(10px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
   gap: 2px;
