@@ -162,6 +162,13 @@
   margin: 0;
 }
 
+.view-heading__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .eyebrow {
   color: var(--primary);
   font-size: 10px;
@@ -219,6 +226,10 @@
   align-items: end;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.water-filters {
+  grid-template-columns: minmax(180px, 1fr) auto;
 }
 
 .filter-field,
@@ -1754,6 +1765,15 @@
     width: 100%;
   }
 
+  .view-heading__actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .view-heading__actions .button {
+    flex: 1 1 160px;
+  }
+
   .trash-group__heading {
     flex-direction: column;
   }
@@ -1807,6 +1827,10 @@
   .wiki-filters {
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+  }
+
+  .water-filters {
+    grid-template-columns: 1fr;
   }
 
   .task-filters {
