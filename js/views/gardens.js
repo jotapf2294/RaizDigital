@@ -1,5 +1,7 @@
 import { DB, STORES } from '../db.js';
 import { escapeHTML, showToast } from '../utils.js';
+import { renderWaterDiary } from './water.js';
+import { renderInventory } from './inventory.js';
 
 const GARDEN_CATEGORIES = ['Horta', 'Estufa', 'Varanda', 'Interior', 'Outro'];
 const BED_CATEGORIES = ['Canteiro', 'Vasos', 'Estufa', 'Viveiro', 'Outro'];
@@ -246,6 +248,7 @@ function renderGardenList(gardens, beds, plantings, wikiPlants, category, tag, q
             <header class="garden-card__heading">
               <div><h3>${escapeHTML(garden.nome)}</h3><p class="muted">${garden.areaM2 ? `${escapeHTML(garden.areaM2)} m² · ` : ''}${escapeHTML(garden.exposure || 'Exposição por definir')}</p></div>
               <div class="garden-actions">
+                <button class="button button-quiet" type="button" data-action="open-garden-water" data-garden-id="${escapeHTML(garden.id)}">Água</button>
                 <button class="button button-quiet" type="button" data-action="edit-garden" data-id="${escapeHTML(garden.id)}">Editar</button>
                 <button class="button button-quiet button-danger" type="button" data-action="delete-garden" data-id="${escapeHTML(garden.id)}">Apagar</button>
               </div>
@@ -309,11 +312,21 @@ export async function renderGardens(root) {
   let beds = await DB.getAll(STORES.BEDS);
   let plantings = await DB.getAll(STORES.PLANTINGS);
   let wikiPlants = await DB.getAll(STORES.WIKI);
+  const activePlantingCount = plantings.filter(item => !isCompletedPlanting(item)).length;
   root.innerHTML = `
     <section class="gardens-view">
       <div class="view-heading">
-        <div><p class="eyebrow">ESPAÇOS DE CULTIVO</p><h2>As minhas hortas</h2><p class="muted">Organiza hortas, zonas e canteiros com os seus próprios detalhes e tags.</p></div>
-        <button class="button button-primary" type="button" data-action="new-garden">＋ Nova horta</button>
+        <div><p class="eyebrow">ESPAÇOS DE CULTIVO</p><h2>As minhas hortas</h2><p class="muted">Organiza hortas, canteiros e cultivos; a água e a chuva ficam registadas no mesmo sítio.</p></div>
+        <div class="view-heading__actions">
+          <button class="button button-secondary" type="button" data-action="open-water">💧 Água</button>
+          <button class="button button-secondary" type="button" data-action="open-inventory">📦 Inventário</button>
+          <button class="button button-primary" type="button" data-action="new-garden">＋ Nova horta</button>
+        </div>
+      </div>
+      <div class="status-row">
+        <div class="status-chip"><strong>${gardens.length}</strong><span>Hortas</span></div>
+        <div class="status-chip"><strong>${beds.length}</strong><span>Canteiros</span></div>
+        <div class="status-chip"><strong>${activePlantingCount}</strong><span>Cultivos ativos</span></div>
       </div>
       <div class="wiki-filters card">
         <label class="filter-field"><span>Pesquisar</span><input id="garden-search" type="search" placeholder="Nome, solo, exposição ou tag"></label>
@@ -323,12 +336,34 @@ export async function renderGardens(root) {
       </div>
       <div id="garden-list"></div>
       <dialog class="app-dialog" id="garden-dialog"><div class="dialog-content" id="garden-dialog-content"></div></dialog>
+      <dialog class="app-dialog" id="water-dialog">
+        <div class="dialog-content">
+          <div class="dialog-heading">
+            <div><p class="eyebrow">REGA E PRECIPITAÇÃO</p><h2>Diário de água</h2><p class="muted">Água aplicada e chuva observada, ligadas às tuas hortas e canteiros.</p></div>
+            <button class="icon-button" type="button" data-action="close-water-dialog" aria-label="Fechar">×</button>
+          </div>
+          <div id="water-dialog-panel"></div>
+        </div>
+      </dialog>
+      <dialog class="app-dialog" id="inventory-dialog">
+        <div class="dialog-content">
+          <div class="dialog-heading">
+            <div><p class="eyebrow">SEMENTES E MATERIAIS</p><h2>Inventário</h2><p class="muted">Stock, validades e alertas guardados neste dispositivo.</p></div>
+            <button class="icon-button" type="button" data-action="close-inventory-dialog" aria-label="Fechar">×</button>
+          </div>
+          <div id="inventory-dialog-panel"></div>
+        </div>
+      </dialog>
     </section>
   `;
 
   const list = root.querySelector('#garden-list');
   const dialog = root.querySelector('#garden-dialog');
   const dialogContent = root.querySelector('#garden-dialog-content');
+  const waterDialog = root.querySelector('#water-dialog');
+  const waterDialogPanel = root.querySelector('#water-dialog-panel');
+  const inventoryDialog = root.querySelector('#inventory-dialog');
+  const inventoryDialogPanel = root.querySelector('#inventory-dialog-panel');
   const categoryFilter = root.querySelector('#garden-category');
   const tagFilter = root.querySelector('#garden-tag');
   const search = root.querySelector('#garden-search');
@@ -361,6 +396,28 @@ export async function renderGardens(root) {
   function openPlantingEditor(garden, bed) {
     dialogContent.innerHTML = renderPlantingForm(normaliseGarden(garden), normaliseBed(bed), wikiPlants, plantings);
     if (!dialog.open) dialog.showModal();
+  }
+
+  async function openWaterDiary(gardenId = '') {
+    waterDialogPanel.innerHTML = '<p class="muted">A carregar o diário de água…</p>';
+    if (!waterDialog.open) waterDialog.showModal();
+    try {
+      await renderWaterDiary(waterDialogPanel, { initialGardenId: gardenId, embedded: true });
+    } catch (error) {
+      console.error(error);
+      waterDialogPanel.innerHTML = `<article class="card"><h2>Não foi possível abrir o diário de água</h2><p class="muted">${escapeHTML(error instanceof Error ? error.message : 'Erro desconhecido')}</p></article>`;
+    }
+  }
+
+  async function openInventory() {
+    inventoryDialogPanel.innerHTML = '<p class="muted">A carregar o inventário…</p>';
+    if (!inventoryDialog.open) inventoryDialog.showModal();
+    try {
+      await renderInventory(inventoryDialogPanel, { embedded: true });
+    } catch (error) {
+      console.error(error);
+      inventoryDialogPanel.innerHTML = `<article class="card"><h2>Não foi possível abrir o inventário</h2><p class="muted">${escapeHTML(error instanceof Error ? error.message : 'Erro desconhecido')}</p></article>`;
+    }
   }
 
   function relatedToBeds(record, bedIds, gardenId, plantingIds, includeGarden) {
@@ -479,6 +536,21 @@ export async function renderGardens(root) {
       return;
     }
     switch (button.dataset.action) {
+      case 'open-water':
+        await openWaterDiary();
+        break;
+      case 'open-garden-water':
+        await openWaterDiary(button.dataset.gardenId || '');
+        break;
+      case 'open-inventory':
+        await openInventory();
+        break;
+      case 'close-water-dialog':
+        waterDialog.close();
+        break;
+      case 'close-inventory-dialog':
+        inventoryDialog.close();
+        break;
       case 'new-garden':
         openGardenEditor();
         break;
