@@ -51,7 +51,7 @@ function renderForm(item) {
   `;
 }
 
-export async function renderInventory(root) {
+export async function renderInventory(root, { embedded = false } = {}) {
   let items;
   try {
     items = await DB.getAll(STORES.INVENTORY);
@@ -70,9 +70,9 @@ export async function renderInventory(root) {
     const sorted = [...items].sort((a, b) => String(a.itemName).localeCompare(String(b.itemName), 'pt'));
     root.innerHTML = `
       <section class="inventory-view">
-        <div class="view-heading">
+        ${embedded ? '' : `<div class="view-heading">
           <div><p class="eyebrow">SEMENTES E MATERIAIS</p><h2>Inventário</h2><p class="muted">Acompanha quantidades, alertas de stock e validades; os dados ficam guardados neste dispositivo.</p></div>
-        </div>
+        </div>`}
         <div class="inventory-summary">
           <article class="card inventory-summary__item"><span>Artigos</span><strong>${items.length}</strong></article>
           <article class="card inventory-summary__item"><span>Stock baixo</span><strong>${lowCount}</strong></article>

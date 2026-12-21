@@ -1,5 +1,5 @@
 // Sobe esta versão sempre que alterares recursos estáticos.
-const CACHE_NAME = 'raizdigital-v22';
+const CACHE_NAME = 'raizdigital-v23';
 const PRECACHE = [
   './',
   './index.html',

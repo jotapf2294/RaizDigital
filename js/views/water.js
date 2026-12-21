@@ -23,8 +23,8 @@ function bedName(bed) {
   return bed.nome || bed.name || 'Canteiro sem nome';
 }
 
-function renderForm(entry, gardens, beds) {
-  const gardenId = entry?.gardenId || '';
+function renderForm(entry, gardens, beds, defaultGardenId = '') {
+  const gardenId = entry?.gardenId || defaultGardenId || '';
   const bedId = entry?.bedId || '';
   const availableBeds = beds.filter(bed => !gardenId || String(bed.gardenId || bed.garden_id) === String(gardenId));
   return `
@@ -51,13 +51,18 @@ function renderForm(entry, gardens, beds) {
   `;
 }
 
+function entryGardenId(entry, beds) {
+  const bed = beds.find(item => String(item.id) === String(entry.bedId || entry.bed_id));
+  return entry.gardenId || entry.garden_id || bed?.gardenId || bed?.garden_id || '';
+}
+
 function locationLabel(entry, gardens, beds) {
-  const bed = beds.find(item => String(item.id) === String(entry.bedId));
-  const garden = gardens.find(item => String(item.id) === String(entry.gardenId || bed?.gardenId || bed?.garden_id));
+  const bed = beds.find(item => String(item.id) === String(entry.bedId || entry.bed_id));
+  const garden = gardens.find(item => String(item.id) === String(entryGardenId(entry, beds)));
   return [garden && gardenName(garden), bed && bedName(bed)].filter(Boolean).join(' · ');
 }
 
-export async function renderWaterDiary(root) {
+export async function renderWaterDiary(root, { initialGardenId = '', embedded = false } = {}) {
   let logs;
   let gardens;
   let beds;
@@ -74,24 +79,35 @@ export async function renderWaterDiary(root) {
   }
 
   let editingEntry = null;
+  let filterGardenId = initialGardenId || '';
   function render() {
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - 29);
     const cutoffValue = [cutoff.getFullYear(), String(cutoff.getMonth() + 1).padStart(2, '0'), String(cutoff.getDate()).padStart(2, '0')].join('-');
-    const recent = logs.filter(entry => entry.date >= cutoffValue && entry.date <= todayValue());
+    const visibleLogs = filterGardenId
+      ? logs.filter(entry => String(entryGardenId(entry, beds)) === String(filterGardenId))
+      : logs;
+    const recent = visibleLogs.filter(entry => entry.date >= cutoffValue && entry.date <= todayValue());
     const recentWater = recent.reduce((total, entry) => total + (Number(entry.waterLiters) || 0), 0);
     const recentRain = recent.reduce((total, entry) => total + (Number(entry.rainfallMm) || 0), 0);
-    const sorted = [...logs].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
+    const sorted = [...visibleLogs].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
     root.innerHTML = `
       <section class="water-view">
-        <div class="view-heading">
+        ${embedded ? '' : `<div class="view-heading">
           <div><p class="eyebrow">REGA E PRECIPITAÇÃO</p><h2>Diário de água</h2><p class="muted">Regista a água aplicada e a chuva observada. Os totais dos últimos 30 dias são apresentados separadamente.</p></div>
+        </div>`}
+        ${renderForm(editingEntry, gardens, beds, filterGardenId)}
+        <div class="wiki-filters water-filters card">
+          <label class="filter-field"><span>Filtrar por horta</span><select id="water-filter-garden">
+            <option value="">Todas as hortas</option>
+            ${gardens.map(garden => `<option value="${escapeHTML(garden.id)}"${String(filterGardenId) === String(garden.id) ? ' selected' : ''}>${escapeHTML(gardenName(garden))}</option>`).join('')}
+          </select></label>
+          <span class="wiki-count">${visibleLogs.length} registo(s)</span>
         </div>
-        ${renderForm(editingEntry, gardens, beds)}
         <div class="record-summary">
           <article class="card record-summary__item"><span>Água aplicada · 30 dias</span><strong>${escapeHTML(formatAmount(recentWater))} L</strong></article>
           <article class="card record-summary__item"><span>Chuva registada · 30 dias</span><strong>${escapeHTML(formatAmount(recentRain))} mm</strong></article>
-          <article class="card record-summary__item"><span>Registos</span><strong>${logs.length}</strong></article>
+          <article class="card record-summary__item"><span>Registos</span><strong>${visibleLogs.length}</strong></article>
         </div>
         <div class="record-list">
           ${sorted.length ? sorted.map(entry => `
@@ -106,7 +122,7 @@ export async function renderWaterDiary(root) {
               </div>
               ${entry.notes ? `<p class="record-card__notes">${escapeHTML(entry.notes)}</p>` : ''}
             </article>
-          `).join('') : '<article class="card"><div class="empty-state"><div><span class="empty-state__icon">💧</span><strong>Ainda não há registos.</strong><p class="muted">Adiciona a primeira rega ou observação de chuva para começar o diário.</p></div></div></article>'}
+          `).join('') : `<article class="card"><div class="empty-state"><div><span class="empty-state__icon">💧</span><strong>${filterGardenId ? 'Ainda não há registos nesta horta.' : 'Ainda não há registos.'}</strong><p class="muted">Adiciona a primeira rega ou observação de chuva para começar o diário.</p></div></div></article>`}
         </div>
       </section>
     `;
@@ -114,6 +130,12 @@ export async function renderWaterDiary(root) {
 
   render();
   root.onchange = event => {
+    if (event.target.matches('#water-filter-garden')) {
+      filterGardenId = event.target.value;
+      editingEntry = null;
+      render();
+      return;
+    }
     if (!event.target.matches('#water-form select[name="gardenId"]')) return;
     const form = event.target.form;
     const selectedBedId = form.elements.bedId.value;

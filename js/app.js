@@ -11,9 +11,7 @@ import { renderBackup } from './views/backup.js';
 import { renderTrash } from './views/trash.js';
 import { renderPestJournal } from './views/pests.js';
 import { renderHarvests } from './views/harvests.js';
-import { renderInventory } from './views/inventory.js';
 import { renderTimeline } from './views/timeline.js';
-import { renderWaterDiary } from './views/water.js';
 import { renderEconomics } from './views/economics.js';
 
 const CHANNELS = {
@@ -21,10 +19,8 @@ const CHANNELS = {
   lua: { title: 'Calendário lunar', subtitle: 'Fases lunares e épocas de cultivo da Wiki', icon: '🌙', description: '' },
   hortas: { title: 'Hortas', subtitle: 'Zonas e canteiros', icon: '🌿', description: 'Ainda não existem hortas configuradas.' },
   tarefas: { title: 'Tarefas', subtitle: 'Rega, adubo e intervenções', icon: '✓', description: 'Nenhuma tarefa registada.' },
-  agua: { title: 'Diário de água', subtitle: 'Registos de rega e chuva', icon: '💧', description: '' },
   colheitas: { title: 'Colheitas', subtitle: 'Registos e produtividade', icon: '🧺', description: '' },
   rendimento: { title: 'Rendimento', subtitle: 'Custos e valor das colheitas', icon: '🪙', description: '' },
-  inventario: { title: 'Inventário', subtitle: 'Sementes e materiais', icon: '📦', description: '' },
   historico: { title: 'Diário da horta', subtitle: 'Cronologia de atividades e cuidados', icon: '🕘', description: '' },
   caderno: { title: 'Caderno', subtitle: 'A tua biblioteca pessoal de informação', icon: '📚', description: '' },
   wiki: { title: 'Wiki', subtitle: 'Biblioteca botânica', icon: '📖', description: '' },
@@ -106,8 +102,6 @@ async function renderChannel(channelName) {
       await renderLibrary(app);
     } else if (channelName === 'tarefas') {
       await renderTasks(app);
-    } else if (channelName === 'agua') {
-      await renderWaterDiary(app);
     } else if (channelName === 'hoje') {
       await renderToday(app);
     } else if (channelName === 'backup') {
@@ -120,8 +114,6 @@ async function renderChannel(channelName) {
       await renderHarvests(app);
     } else if (channelName === 'rendimento') {
       await renderEconomics(app);
-    } else if (channelName === 'inventario') {
-      await renderInventory(app);
     } else if (channelName === 'historico') {
       await renderTimeline(app);
     } else {

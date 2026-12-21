@@ -157,7 +157,7 @@ export async function renderTimeline(root) {
           relationLabel(record, records[STORES.GARDENS], records[STORES.BEDS], records[STORES.PLANTINGS])
         ].filter(Boolean).join(' · '),
         notes: record.notes || '',
-        nav: 'agua'
+        nav: 'hortas'
       });
     });
     (records[STORES.COSTS] || []).forEach(record => {
