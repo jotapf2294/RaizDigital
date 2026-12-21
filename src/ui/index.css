@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --color-rd-bg: #111214;
+  --color-rd-panel: #1a1b1e;
+  --color-rd-panel-2: #232428;
+  --color-rd-card: #2b2d31;
+  --color-rd-rail: #0d0e10;
+  --color-rd-text: #f2f3f5;
+  --color-rd-muted: #a0a5b0;
+  --color-rd-primary: #5865f2;
+  --color-rd-primary-hover: #4752c4;
+  --color-rd-green: #23a55a;
+  --color-rd-warning: #f0b232;
+  --color-rd-danger: #da373c;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-rd-bg);
+  color: var(--color-rd-text);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-rd-primary) 55%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4b4d55 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #4b4d55;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
