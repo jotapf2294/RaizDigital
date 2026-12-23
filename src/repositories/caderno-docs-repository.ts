@@ -2,15 +2,22 @@ import type { RaizDigitalDatabase } from '@/db/database';
 import { createBase } from '@/domain/base';
 import type { CadernoDoc } from '@/domain/entities';
 import { ValidationError } from '@/domain/errors';
+import { cadernoDocSchema } from '@/domain/schemas';
 import { searchTokens as buildSearchTokens, tokenize } from '@/domain/search';
 import { nowIso } from '@/domain/time';
 import { BaseRepository } from './base-repository';
 import { enqueueOutbox } from './outbox-writer';
 import { searchIdsByPrefixes } from './token-search';
 
+function sortDocs(left: CadernoDoc, right: CadernoDoc): number {
+  return Number(right.fixado) - Number(left.fixado)
+    || Number(right.favorito) - Number(left.favorito)
+    || right.updatedAt.localeCompare(left.updatedAt);
+}
+
 export class CadernoDocsRepository extends BaseRepository<CadernoDoc> {
   constructor(db: RaizDigitalDatabase) {
-    super(db, db.cadernoDocs, 'caderno_doc');
+    super(db, db.cadernoDocs, 'caderno_doc', cadernoDocSchema);
   }
 
   protected override prepareForWrite(entity: CadernoDoc): CadernoDoc {
@@ -29,7 +36,7 @@ export class CadernoDocsRepository extends BaseRepository<CadernoDoc> {
     const records = await this.table.bulkGet(ids);
     return records
       .filter((record): record is CadernoDoc => Boolean(record && !record.deletedAt))
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      .sort(sortDocs)
       .slice(0, limit);
   }
 
@@ -39,12 +46,29 @@ export class CadernoDocsRepository extends BaseRepository<CadernoDoc> {
       : await this.db.cadernoDocs.toArray();
     return records
       .filter(item => !item.deletedAt && (pastaId !== null || item.pastaId === null))
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+      .sort(sortDocs);
+  }
+
+  async listFavorites(limit = 50): Promise<CadernoDoc[]> {
+    const records = await this.table.filter(item => !item.deletedAt && item.favorito).toArray();
+    return records.sort(sortDocs).slice(0, limit);
+  }
+
+  async toggleFavorito(id: string): Promise<CadernoDoc> {
+    const doc = await this.findById(id);
+    if (!doc) throw new ValidationError(`Documento ${id} não encontrado.`);
+    return this.update({ ...doc, favorito: !doc.favorito });
+  }
+
+  async toggleFixado(id: string): Promise<CadernoDoc> {
+    const doc = await this.findById(id);
+    if (!doc) throw new ValidationError(`Documento ${id} não encontrado.`);
+    return this.update({ ...doc, fixado: !doc.fixado });
   }
 
   async saveWithRevision(entity: CadernoDoc, autor: string | null = null, motivo: string | null = null): Promise<CadernoDoc> {
     if (entity.deletedAt) throw new ValidationError('Não é possível editar um documento apagado.');
-    const prepared = this.prepareForWrite(entity);
+    const prepared = this.validate(this.prepareForWrite(entity));
     return this.db.transaction('rw', [this.table, this.db.outbox, this.db.cadernoRevisoes], async () => {
       const current = await this.table.get(prepared.id);
       const eventType = current ? 'updated' : 'created';

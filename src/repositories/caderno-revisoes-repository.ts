@@ -1,10 +1,11 @@
 import type { RaizDigitalDatabase } from '@/db/database';
 import type { CadernoRevisao } from '@/domain/entities';
+import { cadernoRevisaoSchema } from '@/domain/schemas';
 import { BaseRepository } from './base-repository';
 
 export class CadernoRevisoesRepository extends BaseRepository<CadernoRevisao> {
   constructor(db: RaizDigitalDatabase) {
-    super(db, db.cadernoRevisoes, 'caderno_revisao');
+    super(db, db.cadernoRevisoes, 'caderno_revisao', cadernoRevisaoSchema);
   }
 
   async listByDoc(cadernoDocId: string, limit = 50): Promise<CadernoRevisao[]> {
