@@ -5,6 +5,7 @@ import { CadernoDocsRepository } from './caderno-docs-repository';
 import { CadernoPastasRepository } from './caderno-pastas-repository';
 import { CadernoRevisoesRepository } from './caderno-revisoes-repository';
 import { CanteirosRepository } from './canteiros-repository';
+import { CardActionsRepository } from './card-actions-repository';
 import { DiariosRepository } from './diarios-repository';
 import { EventosAdubacaoRepository, EventosRegaRepository } from './eventos-repository';
 import { HortasRepository } from './hortas-repository';
@@ -28,6 +29,7 @@ export interface Repositories {
   anexos: AnexosMediaRepository;
   outbox: OutboxRepository;
   backups: BackupsLogRepository;
+  cardActions: CardActionsRepository;
 }
 
 export function createRepositories(db: RaizDigitalDatabase): Repositories {
@@ -45,7 +47,8 @@ export function createRepositories(db: RaizDigitalDatabase): Repositories {
     cadernoRevisoes: new CadernoRevisoesRepository(db),
     anexos: new AnexosMediaRepository(db),
     outbox: new OutboxRepository(db),
-    backups: new BackupsLogRepository(db)
+    backups: new BackupsLogRepository(db),
+    cardActions: new CardActionsRepository(db)
   };
 }
 

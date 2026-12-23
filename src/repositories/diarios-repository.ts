@@ -1,10 +1,11 @@
 import type { RaizDigitalDatabase } from '@/db/database';
 import type { DiarioCampo } from '@/domain/entities';
+import { diarioCampoSchema } from '@/domain/schemas';
 import { BaseRepository } from './base-repository';
 
 export class DiariosRepository extends BaseRepository<DiarioCampo> {
   constructor(db: RaizDigitalDatabase) {
-    super(db, db.diariosCampo, 'diario_campo');
+    super(db, db.diariosCampo, 'diario_campo', diarioCampoSchema);
   }
 
   async listByHorta(hortaId: string, limit = 50): Promise<DiarioCampo[]> {
