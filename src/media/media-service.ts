@@ -4,7 +4,7 @@ import type { AnexoMedia } from '@/domain/entities';
 import { NotFoundError, StorageQuotaError } from '@/domain/errors';
 import { sha256Hex } from '@/domain/hash';
 import type { AnexosMediaRepository } from '@/repositories/anexos-repository';
-import { readImageDimensions } from './image';
+import { prepareImage } from './image';
 
 export interface SaveMediaInput {
   entidadeTipo: string;
@@ -19,20 +19,25 @@ export class MediaService {
   async save(input: SaveMediaInput): Promise<AnexoMedia> {
     if (!input.entidadeTipo.trim() || !input.entidadeId.trim()) throw new Error('O anexo precisa de entidade e identificador.');
     if (!input.nomeOriginal.trim()) throw new Error('O anexo precisa de um nome.');
-    await assertStorageAvailable(input.file.size);
-    const hashSha256 = await sha256Hex(new Uint8Array(await input.file.arrayBuffer()));
-    const dimensions = await readImageDimensions(input.file);
+    if (!input.file.size) throw new Error('O anexo está vazio.');
+
+    const processed = await prepareImage(input.file);
+    const blob = processed?.blob ?? input.file;
+    const thumbnail = processed?.thumbnail ?? null;
+    await assertStorageAvailable(blob.size + (thumbnail?.size ?? 0));
+    const hashSha256 = await sha256Hex(new Uint8Array(await blob.arrayBuffer()));
     const record: AnexoMedia = {
       ...createBase(),
       entidadeTipo: input.entidadeTipo,
       entidadeId: input.entidadeId,
-      tipoMime: input.file.type || 'application/octet-stream',
+      tipoMime: blob.type || input.file.type || 'application/octet-stream',
       nomeOriginal: input.nomeOriginal,
-      tamanhoBytes: input.file.size,
+      tamanhoBytes: blob.size,
       hashSha256,
-      largura: dimensions?.width ?? null,
-      altura: dimensions?.height ?? null,
-      blob: input.file
+      largura: processed?.width ?? null,
+      altura: processed?.height ?? null,
+      blob,
+      thumbnail
     };
     try {
       return await this.anexos.create(record);
