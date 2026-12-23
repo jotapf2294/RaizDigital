@@ -14,7 +14,7 @@ Não há dependência de rede em runtime. A aplicação funciona offline depois 
 ## Fase 2
 
 - Tema OLED escuro por defeito e alvos de toque grandes.
-- Rail de Espaços/Hortas colapsável, com preferência guardada localmente.
+- Drawer de canais fixo no desktop (pode ser escondido) e deslizante em mobile.
 - Quatro canais principais: Início, Hortas, Wiki e Caderno.
 - Bottom navigation em mobile.
 - Drawer de utilidades com armazenamento usado/quota, persistência, contador da outbox e atalho de pesquisa.
@@ -49,7 +49,8 @@ Não há dependência de rede em runtime. A aplicação funciona offline depois 
 - Menções e ligações internas `[[Planta]]`, `#canteiro` e `@tarefa` com pré-visualização em drawer.
 - Histórico de navegação com voltar/avançar.
 - Swipe horizontal nos cards de tarefas para concluir ou adiar, mantendo os botões acessíveis.
-- Rail e drawer recolhíveis sem desmontar a vista nem perder o scroll.
+- Drawer móvel e navegação sem desmontar a vista nem perder o scroll.
+- Barra lateral de canais pode ser escondida no desktop; a preferência fica guardada localmente.
 - Feedback tátil leve quando o dispositivo suporta `navigator.vibrate`.
 
 ## Calendário lunar refinado
