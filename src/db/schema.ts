@@ -1,4 +1,5 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 4;
+export const META_TABLE = 'meta';
 
 export const DEXIE_SCHEMA: Record<string, string> = {
   hortas: 'id, deletedAt, updatedAt, nome, tipo',
@@ -17,4 +18,4 @@ export const DEXIE_SCHEMA: Record<string, string> = {
   backups_log: 'id, createdAt, updatedAt, estado'
 };
 
-export const TABLE_NAMES = Object.freeze(Object.keys(DEXIE_SCHEMA));
+export const TABLE_NAMES = Object.freeze([...Object.keys(DEXIE_SCHEMA), META_TABLE]);

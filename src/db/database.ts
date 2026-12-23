@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type {
   AnexoMedia,
+  AppMeta,
   BackupLog,
   CadernoDoc,
   CadernoPasta,
@@ -21,6 +22,7 @@ export class RaizDigitalDatabase extends Dexie {
   declare hortas: Table<Horta, string>;
   declare canteiros: Table<Canteiro, string>;
   declare outbox: Table<OutboxItem, string>;
+  declare meta: Table<AppMeta, string>;
 
   get plantasInstancias(): Table<PlantaInstancia, string> { return this.table<PlantaInstancia, string>('plantas_instancias'); }
   get eventosRega(): Table<EventoRega, string> { return this.table<EventoRega, string>('eventos_rega'); }
