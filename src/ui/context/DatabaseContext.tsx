@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { getDatabase, getStorageStatus, requestPersistentStorage, type RaizDigitalDatabase, type StorageStatus } from '@/db';
+import { seedLocalData } from '@/db/seed';
 import { createRepositories, type Repositories } from '@/repositories';
 
 export interface DatabaseContextValue {
@@ -21,6 +22,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
       try {
         const db = await getDatabase();
         const repos = createRepositories(db);
+        await seedLocalData(db, repos).catch(error => console.warn('Não foi possível preparar os dados de demonstração.', error));
         await requestPersistentStorage().catch(() => false);
         const storage = await getStorageStatus();
         if (!cancelled) setState({ db, repos, storage });
@@ -33,10 +35,10 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  async function refreshStorage(): Promise<void> {
+  const refreshStorage = useCallback(async (): Promise<void> => {
     const storage = await getStorageStatus();
     setState(current => current ? { ...current, storage } : current);
-  }
+  }, []);
 
   if (error) {
     return (

@@ -1,4 +1,5 @@
 import type { Table } from 'dexie';
+import type { ZodType } from 'zod';
 import type { RaizDigitalDatabase } from '@/db/database';
 import type { BaseEntity } from '@/domain/base';
 import type { OutboxEventType } from '@/domain/codes';
@@ -17,6 +18,7 @@ export abstract class BaseRepository<T extends BaseEntity> {
     protected readonly db: RaizDigitalDatabase,
     protected readonly table: Table<T, string>,
     protected readonly aggregateType: string,
+    protected readonly schema: ZodType<T>,
     options: BaseRepositoryOptions = {}
   ) {
     this.emitOutbox = options.emitOutbox ?? true;
@@ -24,6 +26,10 @@ export abstract class BaseRepository<T extends BaseEntity> {
 
   protected prepareForWrite(entity: T): T {
     return entity;
+  }
+
+  protected validate(entity: T): T {
+    return this.schema.parse(entity);
   }
 
   protected async withOutbox<R>(
@@ -48,7 +54,7 @@ export abstract class BaseRepository<T extends BaseEntity> {
 
   async create(entity: T): Promise<T> {
     if (entity.deletedAt) throw new ValidationError('Um registo novo não pode ter deletedAt. Usa softDelete para apagar.');
-    const prepared = this.prepareForWrite(entity);
+    const prepared = this.validate(this.prepareForWrite(entity));
     return this.withOutbox('created', prepared, async () => {
       await this.table.add(prepared);
       return prepared;
@@ -57,7 +63,7 @@ export abstract class BaseRepository<T extends BaseEntity> {
 
   async update(entity: T): Promise<T> {
     if (entity.deletedAt) throw new ValidationError('Um registo atualizado não pode ter deletedAt. Usa softDelete ou restore.');
-    const prepared = { ...this.prepareForWrite(entity), updatedAt: nowIso() };
+    const prepared = this.validate({ ...this.prepareForWrite(entity), updatedAt: nowIso() });
     return this.withOutbox('updated', prepared, async () => {
       const current = await this.table.get(prepared.id);
       if (!current || current.deletedAt) throw new NotFoundError(`Registo ${prepared.id} não encontrado em ${this.table.name}.`);
@@ -70,7 +76,7 @@ export abstract class BaseRepository<T extends BaseEntity> {
     return this.db.transaction('rw', [this.table, this.db.outbox], async () => {
       const current = await this.table.get(id);
       if (!current || current.deletedAt) throw new NotFoundError(`Registo ${id} não encontrado em ${this.table.name}.`);
-      const deleted = { ...current, deletedAt: at, updatedAt: at };
+      const deleted = this.validate({ ...current, deletedAt: at, updatedAt: at });
       await this.table.put(deleted);
       if (this.emitOutbox) {
         await enqueueOutbox(this.db.outbox, {
@@ -89,7 +95,7 @@ export abstract class BaseRepository<T extends BaseEntity> {
     return this.db.transaction('rw', [this.table, this.db.outbox], async () => {
       const current = await this.table.get(id);
       if (!current?.deletedAt) throw new NotFoundError(`Registo apagado ${id} não encontrado em ${this.table.name}.`);
-      const restored = { ...current, deletedAt: null, updatedAt: at };
+      const restored = this.validate({ ...current, deletedAt: null, updatedAt: at });
       await this.table.put(restored);
       if (this.emitOutbox) {
         await enqueueOutbox(this.db.outbox, {

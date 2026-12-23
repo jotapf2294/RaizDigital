@@ -2,6 +2,7 @@ import type { Table } from 'dexie';
 import { createBase } from '@/domain/base';
 import type { OutboxEventType } from '@/domain/codes';
 import type { OutboxItem } from '@/domain/entities';
+import { outboxItemSchema } from '@/domain/schemas';
 import { nowIso } from '@/domain/time';
 
 export interface EnqueueOutboxInput {
@@ -28,6 +29,7 @@ export async function enqueueOutbox(outbox: Table<OutboxItem, string>, input: En
     processedAt: null,
     lastError: null
   };
-  await outbox.add(item);
-  return item;
+  const validated = outboxItemSchema.parse(item);
+  await outbox.add(validated);
+  return validated;
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cx } from '../lib/cx';
 
-export const controlClass = 'w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-rd-text outline-none transition placeholder:text-rd-muted/60 focus:border-rd-primary';
+export const controlClass = 'min-h-11 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-rd-text outline-none transition placeholder:text-rd-muted/60 focus:border-rd-primary';
 
 export function Field({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: ReactNode }) {
   return (

@@ -1,10 +1,11 @@
 import type { RaizDigitalDatabase } from '@/db/database';
 import type { EventoAdubacao, EventoRega } from '@/domain/entities';
+import { eventoAdubacaoSchema, eventoRegaSchema } from '@/domain/schemas';
 import { BaseRepository } from './base-repository';
 
 export class EventosRegaRepository extends BaseRepository<EventoRega> {
   constructor(db: RaizDigitalDatabase) {
-    super(db, db.eventosRega, 'evento_rega');
+    super(db, db.eventosRega, 'evento_rega', eventoRegaSchema);
   }
 
   async listRecentByHorta(hortaId: string, limit = 25): Promise<EventoRega[]> {
@@ -18,7 +19,7 @@ export class EventosRegaRepository extends BaseRepository<EventoRega> {
 
 export class EventosAdubacaoRepository extends BaseRepository<EventoAdubacao> {
   constructor(db: RaizDigitalDatabase) {
-    super(db, db.eventosAdubacao, 'evento_adubacao');
+    super(db, db.eventosAdubacao, 'evento_adubacao', eventoAdubacaoSchema);
   }
 
   async listRecentByHorta(hortaId: string, limit = 25): Promise<EventoAdubacao[]> {
