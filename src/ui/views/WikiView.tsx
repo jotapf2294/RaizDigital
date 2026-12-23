@@ -1,112 +1,158 @@
-import { useState, type FormEvent } from 'react';
-import { createBase } from '@/domain/base';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { WikiPlanta } from '@/domain/entities';
+import { exportWikiCsv, exportWikiJson, importWikiCsv, importWikiJson, uniqueWikiIds } from '@/domain/wiki-transfer';
 import { useDatabase } from '../context/DatabaseContext';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { formatDate } from '../lib/format';
+import { haptic } from '../lib/haptic';
 import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
-import { Field, controlClass } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { RevisionHistory } from '../components/RevisionHistory';
+import { SkeletonList } from '../components/Skeleton';
+import { useToast } from '../components/Toast';
+import { WikiForm } from './wiki/WikiForm';
 
-function parseList(value: string): string[] {
-  return value.split(/[,\n]/).map(item => item.trim()).filter(Boolean);
+function download(fileName: string, content: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function WikiForm({ plant, onCancel, onSaved }: { plant: WikiPlanta | null; onCancel: () => void; onSaved: (plant: WikiPlanta) => void }) {
-  const { repos } = useDatabase();
-  const [nomeComum, setNomeComum] = useState(plant?.nomeComum ?? '');
-  const [nomeCientifico, setNomeCientifico] = useState(plant?.nomeCientifico ?? '');
-  const [familia, setFamilia] = useState(plant?.familia ?? '');
-  const [categoria, setCategoria] = useState(plant?.categoria ?? '');
-  const [ciclo, setCiclo] = useState(plant?.ciclo ?? '');
-  const [descricao, setDescricao] = useState(plant?.descricao ?? '');
-  const [epocaSementeira, setEpocaSementeira] = useState(plant?.epocaSementeira ?? '');
-  const [epocaPlantacao, setEpocaPlantacao] = useState(plant?.epocaPlantacao ?? '');
-  const [espacamento, setEspacamento] = useState(plant?.espacamento ?? '');
-  const [luz, setLuz] = useState(plant?.luz ?? '');
-  const [rega, setRega] = useState(plant?.rega ?? '');
-  const [solo, setSolo] = useState(plant?.solo ?? '');
-  const [ph, setPh] = useState(plant?.ph ?? '');
-  const [tags, setTags] = useState((plant?.tags ?? []).join(', '));
-  const [fontes, setFontes] = useState((plant?.fontes ?? []).join('\n'));
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!nomeComum.trim()) {
-      setError('Indica o nome comum da planta.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const entity: WikiPlanta = {
-        ...(plant ?? createBase()),
-        nomeComum: nomeComum.trim(),
-        nomeCientifico: nomeCientifico.trim() || null,
-        familia: familia.trim() || null,
-        categoria: categoria.trim() || null,
-        ciclo: ciclo.trim() || null,
-        descricao: descricao.trim(),
-        epocaSementeira: epocaSementeira.trim() || null,
-        epocaPlantacao: epocaPlantacao.trim() || null,
-        espacamento: espacamento.trim() || null,
-        luz: luz.trim() || null,
-        rega: rega.trim() || null,
-        solo: solo.trim() || null,
-        ph: ph.trim() || null,
-        tags: parseList(tags),
-        fontes: parseList(fontes)
-      };
-      const saved = await repos.wiki.saveWithRevision(entity, 'local', plant ? 'Edição na Wiki' : 'Criação na Wiki');
-      onSaved(saved);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível guardar a ficha.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function Detail({ label, value }: { label: string; value: string | number | string[] | null | undefined }) {
+  const text = Array.isArray(value) ? value.join(', ') : value;
   return (
-    <form onSubmit={submit} className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Nome comum *"><input className={controlClass} value={nomeComum} onChange={event => setNomeComum(event.target.value)} autoFocus /></Field>
-        <Field label="Nome científico"><input className={controlClass} value={nomeCientifico} onChange={event => setNomeCientifico(event.target.value)} /></Field>
-        <Field label="Família"><input className={controlClass} value={familia} onChange={event => setFamilia(event.target.value)} /></Field>
-        <Field label="Categoria"><input className={controlClass} value={categoria} onChange={event => setCategoria(event.target.value)} /></Field>
-        <Field label="Ciclo"><input className={controlClass} value={ciclo} onChange={event => setCiclo(event.target.value)} /></Field>
-        <Field label="pH"><input className={controlClass} value={ph} onChange={event => setPh(event.target.value)} /></Field>
-      </div>
-      <Field label="Descrição"><textarea className={controlClass} rows={4} value={descricao} onChange={event => setDescricao(event.target.value)} /></Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Sementeira"><input className={controlClass} value={epocaSementeira} onChange={event => setEpocaSementeira(event.target.value)} /></Field>
-        <Field label="Plantação"><input className={controlClass} value={epocaPlantacao} onChange={event => setEpocaPlantacao(event.target.value)} /></Field>
-        <Field label="Espaçamento"><input className={controlClass} value={espacamento} onChange={event => setEspacamento(event.target.value)} /></Field>
-        <Field label="Luz"><input className={controlClass} value={luz} onChange={event => setLuz(event.target.value)} /></Field>
-        <Field label="Rega"><input className={controlClass} value={rega} onChange={event => setRega(event.target.value)} /></Field>
-        <Field label="Solo"><input className={controlClass} value={solo} onChange={event => setSolo(event.target.value)} /></Field>
-      </div>
-      <Field label="Tags" hint="Separadas por vírgulas."><input className={controlClass} value={tags} onChange={event => setTags(event.target.value)} /></Field>
-      <Field label="Fontes" hint="Uma por linha ou separadas por vírgulas."><textarea className={controlClass} rows={3} value={fontes} onChange={event => setFontes(event.target.value)} /></Field>
-      {error ? <p className="rounded-lg border border-rd-danger/30 bg-rd-danger/10 px-3 py-2 text-sm text-red-200">{error}</p> : null}
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={onCancel}>Cancelar</Button>
-        <Button type="submit" disabled={busy}>{busy ? 'A guardar…' : plant ? 'Guardar alterações' : 'Criar ficha'}</Button>
-      </div>
-    </form>
+    <div className="rounded-lg border border-white/5 bg-black/20 px-2.5 py-2">
+      <dt className="text-[10px] font-bold uppercase tracking-wide text-rd-muted">{label}</dt>
+      <dd className="mt-0.5 text-sm">{text === null || text === undefined || text === '' ? '—' : String(text)}</dd>
+    </div>
   );
 }
 
-export function WikiView() {
+export function WikiView({ focusQuery = '' }: { focusQuery?: string }) {
   const { repos } = useDatabase();
+  const { showToast } = useToast();
   const [query, setQuery] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [familia, setFamilia] = useState('');
+  const [ciclo, setCiclo] = useState('');
+  const [luz, setLuz] = useState('');
+  const [faseLunar, setFaseLunar] = useState('');
+  const [tag, setTag] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<WikiPlanta | null | undefined>(undefined);
-  const plants = useAsyncData(() => query.trim() ? repos.wiki.search(query) : repos.wiki.listActive(100), [query]);
-  const selected = plants.data?.find(item => item.id === selectedId) ?? null;
-  const revisions = useAsyncData(() => selectedId ? repos.wikiRevisoes.listByPlanta(selectedId, 8) : Promise.resolve([]), [selectedId]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focusQuery) setQuery(focusQuery);
+  }, [focusQuery]);
+
+  const plants = useAsyncData(() => repos.wiki.listFiltered({
+    query,
+    categorias: categoria ? [categoria] : [],
+    familias: familia ? [familia] : [],
+    ciclos: ciclo ? [ciclo] : [],
+    luz: luz ? [luz] : [],
+    fasesLunares: faseLunar ? [faseLunar] : [],
+    tags: tag ? [tag] : []
+  }), [query, categoria, familia, ciclo, luz, faseLunar, tag]);
+  const facets = useAsyncData(() => repos.wiki.facets(), []);
+  const selected = plants.data?.find(plant => plant.id === selectedId) ?? null;
+  const revisions = useAsyncData(
+    () => selectedId ? repos.wikiRevisoes.listByPlanta(selectedId, 40) : Promise.resolve([]),
+    [selectedId]
+  );
+
+  useEffect(() => {
+    setHistoryOpen(false);
+  }, [selectedId]);
+
+  function reloadAll(): void {
+    plants.reload();
+    facets.reload();
+    revisions.reload();
+  }
+
+  function clearFilters(): void {
+    setQuery('');
+    setCategoria('');
+    setFamilia('');
+    setCiclo('');
+    setLuz('');
+    setFaseLunar('');
+    setTag('');
+  }
+
+  async function duplicateSelected(): Promise<void> {
+    if (!selected) return;
+    try {
+      const copy = await repos.wiki.duplicate(selected.id);
+      setSelectedId(copy.id);
+      reloadAll();
+      haptic(10);
+      showToast('Ficha duplicada.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível duplicar.', 'error');
+    }
+  }
+
+  async function deleteSelected(): Promise<void> {
+    if (!selected || !confirm(`Apagar “${selected.nomeComum}”? Pode ser restaurada a partir da base de dados, mas sai das listas ativas.`)) return;
+    try {
+      await repos.wiki.softDelete(selected.id);
+      setSelectedId(null);
+      reloadAll();
+      haptic(12);
+      showToast('Ficha movida para soft-delete.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível apagar.', 'error');
+    }
+  }
+
+  function exportJson(): void {
+    const records = plants.data ?? [];
+    if (!records.length) {
+      setTransferError('Não há fichas para exportar com os filtros atuais.');
+      return;
+    }
+    download(`raiz-digital-wiki-${Date.now()}.json`, exportWikiJson(records), 'application/json');
+    showToast(`${records.length} ficha(s) exportada(s) em JSON.`, 'success');
+  }
+
+  function exportCsv(): void {
+    const records = plants.data ?? [];
+    if (!records.length) {
+      setTransferError('Não há fichas para exportar com os filtros atuais.');
+      return;
+    }
+    download(`raiz-digital-wiki-${Date.now()}.csv`, `\uFEFF${exportWikiCsv(records)}`, 'text/csv;charset=utf-8');
+    showToast(`${records.length} ficha(s) exportada(s) em CSV.`, 'success');
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setTransferError(null);
+    try {
+      const text = await file.text();
+      const records = file.name.toLocaleLowerCase('pt-PT').endsWith('.csv') ? importWikiCsv(text) : importWikiJson(text);
+      uniqueWikiIds(records);
+      const total = await repos.wiki.importMany(records, 'import');
+      reloadAll();
+      haptic(12);
+      showToast(`${total} ficha(s) importada(s).`, 'success');
+    } catch (error) {
+      setTransferError(error instanceof Error ? error.message : 'Não foi possível importar o ficheiro.');
+    }
+  }
 
   return (
     <section className="mx-auto grid max-w-7xl gap-5">
@@ -114,19 +160,55 @@ export function WikiView() {
         <div>
           <p className="text-[10px] font-black uppercase tracking-[0.18em] text-rd-primary">Referência de cultivo</p>
           <h2 className="mt-1 text-2xl font-black">Wiki botânica</h2>
-          <p className="mt-1 text-sm text-rd-muted">Pesquisa por prefixo em nomes, família, descrição e tags.</p>
+          <p className="mt-1 max-w-2xl text-sm text-rd-muted">Árvores, arbustos, hortícolas, aromáticas, medicinais, fungos, trepadeiras e coberturas.</p>
         </div>
-        <Button onClick={() => setEditing(null)}>＋ Nova planta</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={exportJson}>Exportar JSON</Button>
+          <Button variant="secondary" onClick={exportCsv}>Exportar CSV</Button>
+          <Button variant="secondary" onClick={() => importInput.current?.click()}>Importar</Button>
+          <Button onClick={() => setEditing(null)}>＋ Nova planta</Button>
+          <input ref={importInput} type="file" accept=".json,.csv,application/json,text/csv" className="hidden" onChange={importFile} />
+        </div>
       </header>
 
-      <div className="rounded-xl border border-white/10 bg-rd-card/60 p-3">
-        <input className={controlClass} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Pesquisar tomate, solanaceae, rega…" />
+      <div className="grid gap-2 rounded-xl border border-white/10 bg-rd-card/60 p-3 md:grid-cols-2 xl:grid-cols-4">
+        <input className="min-h-11 rounded-lg border border-white/10 bg-black/30 px-3 text-sm outline-none focus:border-rd-primary md:col-span-2" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Pesquisa rápida por prefixo…" />
+        <select className="min-h-11 rounded-lg border border-white/10 bg-black/30 px-2 text-sm" value={categoria} onChange={event => setCategoria(event.target.value)}>
+          <option value="">Todas as categorias</option>
+          {facets.data?.categorias.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <select className="min-h-11 rounded-lg border border-white/10 bg-black/30 px-2 text-sm" value={familia} onChange={event => setFamilia(event.target.value)}>
+          <option value="">Todas as famílias</option>
+          {facets.data?.familias.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <select className="min-h-11 rounded-lg border border-white/10 bg-black/30 px-2 text-sm" value={ciclo} onChange={event => setCiclo(event.target.value)}>
+          <option value="">Todos os ciclos</option>
+          {facets.data?.ciclos.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <select className="min-h-11 rounded-lg border border-white/10 bg-black/30 px-2 text-sm" value={luz} onChange={event => setLuz(event.target.value)}>
+          <option value="">Toda a luz</option>
+          {facets.data?.luz.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <select className="min-h-11 rounded-lg border border-white/10 bg-black/30 px-2 text-sm" value={faseLunar} onChange={event => setFaseLunar(event.target.value)}>
+          <option value="">Todas as fases</option>
+          {facets.data?.fasesLunares.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <select className="min-h-11 rounded-lg border border-white/10 bg-black/30 px-2 text-sm" value={tag} onChange={event => setTag(event.target.value)}>
+          <option value="">Todas as tags</option>
+          {facets.data?.tags.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <div className="flex items-center justify-between gap-2 md:col-span-2 xl:col-span-4">
+          <span className="text-xs text-rd-muted">{plants.data?.length ?? 0} ficha(s)</span>
+          <Button variant="ghost" onClick={clearFilters}>Limpar filtros</Button>
+        </div>
       </div>
 
-      {plants.error ? <div className="rounded-xl border border-rd-danger/30 bg-rd-danger/10 p-4 text-sm text-red-200">{plants.error.message}</div> : null}
+      {transferError ? <p className="rounded-lg border border-rd-danger/30 bg-rd-danger/10 px-3 py-2 text-sm text-red-200">{transferError}</p> : null}
+      {plants.error ? <p className="rounded-lg border border-rd-danger/30 bg-rd-danger/10 px-3 py-2 text-sm text-red-200">{plants.error.message}</p> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="grid content-start gap-2">
+          {plants.loading && !plants.data ? <SkeletonList rows={4} /> : null}
           {plants.data?.map(plant => (
             <button
               key={plant.id}
@@ -141,11 +223,15 @@ export function WikiView() {
                 </div>
                 <span className="rounded-full bg-white/5 px-2 py-1 text-[10px] font-bold text-rd-muted">{plant.familia || 'Sem família'}</span>
               </div>
-              {plant.descricao ? <p className="mt-2 line-clamp-2 text-sm text-rd-muted">{plant.descricao}</p> : null}
-              {plant.tags.length ? <div className="mt-2 flex flex-wrap gap-1">{plant.tags.slice(0, 5).map(tag => <span key={tag} className="rounded-full bg-rd-green/10 px-2 py-0.5 text-[10px] font-bold text-rd-green">{tag}</span>)}</div> : null}
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-rd-muted">
+                {plant.categoria ? <span>{plant.categoria}</span> : null}
+                {plant.faseLunarSementeira || plant.faseLunarIdeal ? <span>🌙 {plant.faseLunarSementeira || plant.faseLunarIdeal}</span> : null}
+                {plant.diasAteColheita !== null ? <span>⏱ {plant.diasAteColheita} dias</span> : null}
+              </div>
+              {plant.tags.length ? <div className="mt-2 flex flex-wrap gap-1">{plant.tags.slice(0, 5).map(tagValue => <span key={tagValue} className="rounded-full bg-rd-green/10 px-2 py-0.5 text-[10px] font-bold text-rd-green">{tagValue}</span>)}</div> : null}
             </button>
           ))}
-          {!plants.loading && !plants.data?.length ? <EmptyState icon="📖" title="Nenhuma ficha encontrada" description="Cria uma planta ou ajusta a pesquisa." action={<Button onClick={() => setEditing(null)}>Nova planta</Button>} /> : null}
+          {!plants.loading && !plants.data?.length ? <EmptyState icon="📖" title="Nenhuma ficha encontrada" description="Cria uma planta ou ajusta os filtros." action={<Button onClick={() => setEditing(null)}>Nova planta</Button>} /> : null}
         </div>
 
         <aside className="grid content-start gap-3">
@@ -155,44 +241,49 @@ export function WikiView() {
                 <div>
                   <h3 className="text-lg font-black">{selected.nomeComum}</h3>
                   <p className="text-xs italic text-rd-muted">{selected.nomeCientifico || 'Sem nome científico'}</p>
+                  <p className="mt-1 text-[11px] text-rd-muted">Atualizado {formatDate(selected.updatedAt)}</p>
                 </div>
-                <Button variant="secondary" onClick={() => setEditing(selected)}>Editar</Button>
+                <div className="flex flex-wrap justify-end gap-1">
+                  <Button variant="secondary" onClick={() => setEditing(selected)}>Editar</Button>
+                  <Button variant="secondary" onClick={duplicateSelected}>Duplicar</Button>
+                  <Button variant="danger" onClick={deleteSelected}>Apagar</Button>
+                </div>
               </div>
-              <dl className="mt-4 grid gap-2 text-sm">
-                {[
-                  ['Família', selected.familia],
-                  ['Categoria', selected.categoria],
-                  ['Ciclo', selected.ciclo],
-                  ['Sementeira', selected.epocaSementeira],
-                  ['Plantação', selected.epocaPlantacao],
-                  ['Espaçamento', selected.espacamento],
-                  ['Luz', selected.luz],
-                  ['Rega', selected.rega],
-                  ['Solo', selected.solo],
-                  ['pH', selected.ph]
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-3 border-b border-white/5 pb-2 last:border-0">
-                    <dt className="text-rd-muted">{label}</dt>
-                    <dd className="text-right font-medium">{value || '—'}</dd>
-                  </div>
-                ))}
+
+              <div className="mt-3 flex flex-wrap gap-1">
+                {selected.tags.map(tagValue => <span key={tagValue} className="rounded-full bg-rd-green/10 px-2 py-0.5 text-[10px] font-bold text-rd-green">{tagValue}</span>)}
+              </div>
+
+              <dl className="mt-4 grid gap-2 sm:grid-cols-2">
+                <Detail label="Família" value={selected.familia} />
+                <Detail label="Categoria" value={selected.categoria} />
+                <Detail label="Ciclo" value={selected.ciclo} />
+                <Detail label="Fase · sementeira" value={selected.faseLunarSementeira ?? selected.faseLunarIdeal} />
+                <Detail label="Fase · poda" value={selected.faseLunarPoda} />
+                <Detail label="Fase · colheita" value={selected.faseLunarColheita} />
+                <Detail label="Luz" value={selected.luz} />
+                <Detail label="Solo" value={selected.solo} />
+                <Detail label="pH" value={selected.ph} />
+                <Detail label="Rega base" value={selected.rega} />
+                <Detail label="Adubação" value={selected.adubacaoRecomendada} />
+                <Detail label="Espaçamento" value={selected.espacamento} />
+                <Detail label="Germinação" value={selected.germinacao} />
+                <Detail label="Dias até colheita" value={selected.diasAteColheita} />
+                <Detail label="Sementeira" value={selected.epocaSementeira} />
+                <Detail label="Plantação" value={selected.epocaPlantacao} />
+                <Detail label="Companheirismo" value={selected.companheirismo} />
+                <Detail label="Pragas" value={selected.pragas} />
               </dl>
+
               {selected.descricao ? <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-rd-muted">{selected.descricao}</p> : null}
-              <div className="mt-3 flex flex-wrap gap-1">{selected.tags.map(tag => <span key={tag} className="rounded-full bg-rd-green/10 px-2 py-0.5 text-[10px] font-bold text-rd-green">{tag}</span>)}</div>
-              <div className="mt-5">
-                <h4 className="text-xs font-black uppercase tracking-wide text-rd-muted">Revisões</h4>
-                <div className="mt-2 grid gap-1 text-xs text-rd-muted">
-                  {revisions.data?.length ? revisions.data.map(revision => (
-                    <div key={revision.id} className="flex justify-between gap-2 rounded bg-black/20 px-2 py-1">
-                      <span>v{revision.versao} · {revision.motivo || 'Sem motivo'}</span>
-                      <span>{formatDate(revision.createdAt)}</span>
-                    </div>
-                  )) : <span>Sem revisões.</span>}
-                </div>
+
+              <div className="mt-4 border-t border-white/10 pt-3">
+                <Button variant="ghost" onClick={() => setHistoryOpen(value => !value)}>{historyOpen ? 'Esconder histórico' : 'Ver histórico e comparação'}</Button>
+                {historyOpen ? <div className="mt-3"><RevisionHistory title={selected.nomeComum} revisions={revisions.data ?? []} /></div> : null}
               </div>
             </article>
           ) : (
-            <EmptyState icon="🌿" title="Seleciona uma ficha" description="Os detalhes e revisões aparecem aqui." />
+            <EmptyState icon="🌿" title="Seleciona uma ficha" description="Os detalhes, revisões e comparação aparecem aqui." />
           )}
         </aside>
       </div>
@@ -205,8 +296,7 @@ export function WikiView() {
             onSaved={saved => {
               setEditing(undefined);
               setSelectedId(saved.id);
-              plants.reload();
-              revisions.reload();
+              reloadAll();
             }}
           />
         ) : null}

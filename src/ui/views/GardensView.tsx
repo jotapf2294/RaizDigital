@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createBase } from '@/domain/base';
 import {
   HORTA_TIPOS,
@@ -17,6 +17,9 @@ import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
 import { Field, controlClass } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { SkeletonList } from '../components/Skeleton';
+import { useToast } from '../components/Toast';
+import { haptic } from '../lib/haptic';
 
 function valueOrNull(value: string): string | null {
   const trimmed = value.trim();
@@ -29,6 +32,7 @@ function FormError({ error }: { error: string | null }) {
 
 function HortaForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (id: string) => void }) {
   const { repos } = useDatabase();
+  const { showToast } = useToast();
   const [nome, setNome] = useState('');
   const [tipo, setTipo] = useState<HortaTipo>('horta');
   const [localizacao, setLocalizacao] = useState('');
@@ -55,6 +59,8 @@ function HortaForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (id: 
         tipo
       };
       await repos.hortas.create(horta);
+      haptic(12);
+      showToast('Horta criada.', 'success');
       onSaved(horta.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível criar a horta.');
@@ -95,6 +101,7 @@ function HortaForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (id: 
 
 function CanteiroForm({ hortaId, onCancel, onSaved }: { hortaId: string; onCancel: () => void; onSaved: (id: string) => void }) {
   const { repos } = useDatabase();
+  const { showToast } = useToast();
   const [nome, setNome] = useState('');
   const [codigo, setCodigo] = useState('');
   const [area, setArea] = useState('');
@@ -125,6 +132,8 @@ function CanteiroForm({ hortaId, onCancel, onSaved }: { hortaId: string; onCance
         notas: valueOrNull(notas)
       };
       await repos.canteiros.create(canteiro);
+      haptic(12);
+      showToast('Canteiro criado.', 'success');
       onSaved(canteiro.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível criar o canteiro.');
@@ -163,6 +172,7 @@ function CanteiroForm({ hortaId, onCancel, onSaved }: { hortaId: string; onCance
 
 function PlantaForm({ canteiroId, onCancel, onSaved }: { canteiroId: string; onCancel: () => void; onSaved: () => void }) {
   const { repos } = useDatabase();
+  const { showToast } = useToast();
   const [nomeComum, setNomeComum] = useState('');
   const [nomeCientifico, setNomeCientifico] = useState('');
   const [variedade, setVariedade] = useState('');
@@ -202,6 +212,8 @@ function PlantaForm({ canteiroId, onCancel, onSaved }: { canteiroId: string; onC
         notas: valueOrNull(notas)
       };
       await repos.plantas.create(planta);
+      haptic(12);
+      showToast('Planta adicionada ao canteiro.', 'success');
       onSaved();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível guardar a planta.');
@@ -256,6 +268,7 @@ function RegaForm({ hortaId, canteiroId, canteiroName, onCancel, onSaved }: {
   onSaved: () => void;
 }) {
   const { repos } = useDatabase();
+  const { showToast } = useToast();
   const [dataEvento, setDataEvento] = useState(nowDateTimeLocal());
   const [litros, setLitros] = useState('');
   const [metodo, setMetodo] = useState<MetodoRega>('regador');
@@ -290,6 +303,8 @@ function RegaForm({ hortaId, canteiroId, canteiroName, onCancel, onSaved }: {
         notas: valueOrNull(notas)
       };
       await repos.eventosRega.create(evento);
+      haptic(12);
+      showToast('Rega registada.', 'success');
       onSaved();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Não foi possível registar a rega.');
@@ -326,54 +341,156 @@ function RegaForm({ hortaId, canteiroId, canteiroName, onCancel, onSaved }: {
   );
 }
 
-export function GardensView({ selectedHortaId, onSelectHorta, onDataChanged }: {
+export function GardensView({ selectedHortaId, focusCanteiroId = null, onSelectHorta, onDataChanged, quickRegaSignal = 0 }: {
   selectedHortaId: string | null;
+  focusCanteiroId?: string | null;
   onSelectHorta: (id: string | null) => void;
   onDataChanged: () => void;
+  quickRegaSignal?: number;
 }) {
   const { repos } = useDatabase();
+  const { showToast } = useToast();
   const hortas = useAsyncData(() => repos.hortas.listWithCounts(), []);
   const [selectedCanteiroId, setSelectedCanteiroId] = useState<string | null>(null);
   const [modal, setModal] = useState<'horta' | 'canteiro' | 'planta' | 'rega' | null>(null);
+  const consumedQuickRega = useRef(0);
+  const consumedFocusCanteiro = useRef<string | null>(null);
 
-  const selectedHorta = hortas.data?.find(item => item.id === selectedHortaId) ?? null;
-  const canteiros = useAsyncData(
-    () => selectedHortaId ? repos.canteiros.listByHorta(selectedHortaId) : Promise.resolve([]),
-    [selectedHortaId]
-  );
-  const plantas = useAsyncData(
-    () => selectedCanteiroId ? repos.plantas.listByCanteiro(selectedCanteiroId) : Promise.resolve([]),
-    [selectedCanteiroId]
-  );
-  const regas = useAsyncData(
-    () => selectedHortaId ? repos.eventosRega.listRecentByHorta(selectedHortaId, 8) : Promise.resolve([]),
-    [selectedHortaId]
-  );
-
-  useEffect(() => {
-    const list = hortas.data;
-    if (!list) return;
-    if (!list.length) {
-      if (selectedHortaId) onSelectHorta(null);
-      return;
-    }
-    if (!selectedHortaId) onSelectHorta(list[0].id);
-  }, [hortas.data, selectedHortaId, onSelectHorta]);
+  const effectiveHortaId = hortas.data?.some(item => item.id === selectedHortaId)
+    ? selectedHortaId
+    : hortas.data?.[0]?.id ?? null;
+  const selectedHorta = hortas.data?.find(item => item.id === effectiveHortaId) ?? null;
+  const canteiros = useAsyncData(async () => {
+    if (!effectiveHortaId) return { hortaId: null, items: [] as Canteiro[] };
+    return { hortaId: effectiveHortaId, items: await repos.canteiros.listByHorta(effectiveHortaId) };
+  }, [effectiveHortaId]);
+  const canteirosList = canteiros.data?.hortaId === effectiveHortaId ? canteiros.data.items : [];
+  const plantas = useAsyncData(async () => {
+    if (!selectedCanteiroId) return { canteiroId: null, items: [] as PlantaInstancia[] };
+    return { canteiroId: selectedCanteiroId, items: await repos.plantas.listByCanteiro(selectedCanteiroId) };
+  }, [selectedCanteiroId]);
+  const plantasList = plantas.data?.canteiroId === selectedCanteiroId ? plantas.data.items : [];
+  const regas = useAsyncData(async () => {
+    if (!effectiveHortaId) return { hortaId: null, items: [] as EventoRega[] };
+    return { hortaId: effectiveHortaId, items: await repos.eventosRega.listRecentByHorta(effectiveHortaId, 8) };
+  }, [effectiveHortaId]);
+  const regasList = regas.data?.hortaId === effectiveHortaId ? regas.data.items : [];
 
   useEffect(() => {
-    const list = canteiros.data ?? [];
-    if (!list.length) {
+    if (quickRegaSignal <= consumedQuickRega.current || !selectedHorta) return;
+    consumedQuickRega.current = quickRegaSignal;
+    setModal('rega');
+  }, [quickRegaSignal, selectedHorta]);
+
+  useEffect(() => {
+    if (canteiros.data && canteiros.data.hortaId !== effectiveHortaId) {
       setSelectedCanteiroId(null);
       return;
     }
+    const list = canteiros.data?.items ?? [];
+    if (!list.length) {
+      if (selectedCanteiroId) setSelectedCanteiroId(null);
+      return;
+    }
+    if (focusCanteiroId && consumedFocusCanteiro.current !== focusCanteiroId && list.some(item => item.id === focusCanteiroId)) {
+      consumedFocusCanteiro.current = focusCanteiroId;
+      setSelectedCanteiroId(focusCanteiroId);
+      return;
+    }
     if (!selectedCanteiroId) setSelectedCanteiroId(list[0].id);
-  }, [canteiros.data, selectedCanteiroId]);
+  }, [canteiros.data, effectiveHortaId, focusCanteiroId, selectedCanteiroId]);
 
-  const selectedCanteiro = canteiros.data?.find(item => item.id === selectedCanteiroId) ?? null;
+  const selectedCanteiro = canteirosList.find(item => item.id === selectedCanteiroId) ?? null;
   const reloadHortas = () => {
     hortas.reload();
     onDataChanged();
   };
+
+  async function deleteHorta(): Promise<void> {
+    if (!selectedHorta) return;
+    try {
+      const hortaCanteiros = await repos.canteiros.listByHorta(selectedHorta.id);
+      const hortaPlantas = (await Promise.all(hortaCanteiros.map(canteiro => repos.plantas.listByCanteiro(canteiro.id)))).flat();
+      const [regasTodas, adubacoesTodas, diarios] = await Promise.all([
+        repos.eventosRega.listActive(5000),
+        repos.eventosAdubacao.listActive(5000),
+        repos.diarios.listByHorta(selectedHorta.id, 5000)
+      ]);
+      const canteiroIds = new Set(hortaCanteiros.map(item => item.id));
+      const hortaRegas = regasTodas.filter(item => item.hortaId === selectedHorta.id || Boolean(item.canteiroId && canteiroIds.has(item.canteiroId)));
+      const hortaAdubacoes = adubacoesTodas.filter(item => item.hortaId === selectedHorta.id || Boolean(item.canteiroId && canteiroIds.has(item.canteiroId)));
+      if (!confirm(`Apagar a horta “${selectedHorta.nome}”? Serão também apagados ${hortaCanteiros.length} canteiro(s), ${hortaPlantas.length} planta(s), ${hortaRegas.length} rega(s), ${hortaAdubacoes.length} adubação(ões) e ${diarios.length} registo(s) do diário.`)) return;
+
+      for (const item of hortaPlantas) await repos.plantas.softDelete(item.id);
+      for (const item of hortaCanteiros) await repos.canteiros.softDelete(item.id);
+      for (const item of hortaRegas) await repos.eventosRega.softDelete(item.id);
+      for (const item of hortaAdubacoes) await repos.eventosAdubacao.softDelete(item.id);
+      for (const item of diarios) await repos.diarios.softDelete(item.id);
+      await repos.hortas.softDelete(selectedHorta.id);
+      onSelectHorta(null);
+      setSelectedCanteiroId(null);
+      hortas.reload();
+      onDataChanged();
+      haptic(12);
+      showToast('Horta e registos associados apagados.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível apagar a horta.', 'error');
+    }
+  }
+
+  async function deleteCanteiro(): Promise<void> {
+    if (!selectedCanteiro || !selectedHorta) return;
+    try {
+      const canteiroPlantas = await repos.plantas.listByCanteiro(selectedCanteiro.id);
+      const [regasTodas, adubacoesTodas, diarios] = await Promise.all([
+        repos.eventosRega.listActive(5000),
+        repos.eventosAdubacao.listActive(5000),
+        repos.diarios.listByHorta(selectedHorta.id, 5000)
+      ]);
+      const canteiroRegas = regasTodas.filter(item => item.canteiroId === selectedCanteiro.id);
+      const canteiroAdubacoes = adubacoesTodas.filter(item => item.canteiroId === selectedCanteiro.id);
+      const canteiroDiarios = diarios.filter(item => item.canteiroId === selectedCanteiro.id);
+      if (!confirm(`Apagar o canteiro “${selectedCanteiro.nome}”? Serão também apagados ${canteiroPlantas.length} planta(s), ${canteiroRegas.length} rega(s), ${canteiroAdubacoes.length} adubação(ões) e ${canteiroDiarios.length} registo(s) do diário.`)) return;
+
+      for (const item of canteiroPlantas) await repos.plantas.softDelete(item.id);
+      for (const item of canteiroRegas) await repos.eventosRega.softDelete(item.id);
+      for (const item of canteiroAdubacoes) await repos.eventosAdubacao.softDelete(item.id);
+      for (const item of canteiroDiarios) await repos.diarios.softDelete(item.id);
+      await repos.canteiros.softDelete(selectedCanteiro.id);
+      setSelectedCanteiroId(null);
+      canteiros.reload();
+      reloadHortas();
+      haptic(12);
+      showToast('Canteiro e registos associados apagados.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível apagar o canteiro.', 'error');
+    }
+  }
+
+  async function deletePlanta(planta: PlantaInstancia): Promise<void> {
+    if (!confirm(`Apagar a planta “${planta.nomeComum}”?`)) return;
+    try {
+      await repos.plantas.softDelete(planta.id);
+      plantas.reload();
+      reloadHortas();
+      haptic(10);
+      showToast('Planta apagada.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível apagar a planta.', 'error');
+    }
+  }
+
+  async function deleteRega(rega: EventoRega): Promise<void> {
+    if (!confirm(`Apagar o registo de rega de ${rega.litros} L?`)) return;
+    try {
+      await repos.eventosRega.softDelete(rega.id);
+      regas.reload();
+      haptic(8);
+      showToast('Registo de rega apagado.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível apagar a rega.', 'error');
+    }
+  }
 
   return (
     <section className="mx-auto grid max-w-7xl gap-5">
@@ -390,8 +507,9 @@ export function GardensView({ selectedHortaId, onSelectHorta, onDataChanged }: {
 
       <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="grid content-start gap-2">
+          {hortas.loading && !hortas.data ? <SkeletonList rows={3} /> : null}
           {hortas.data?.map(horta => {
-            const active = horta.id === selectedHortaId;
+            const active = horta.id === effectiveHortaId;
             return (
               <button
                 key={horta.id}
@@ -433,6 +551,7 @@ export function GardensView({ selectedHortaId, onSelectHorta, onDataChanged }: {
                   <div className="flex flex-wrap gap-2">
                     <Button variant="secondary" onClick={() => setModal('rega')}>💧 Registar rega</Button>
                     <Button onClick={() => setModal('canteiro')}>＋ Canteiro</Button>
+                    <Button variant="danger" onClick={deleteHorta}>Apagar horta</Button>
                   </div>
                 </div>
               </article>
@@ -442,7 +561,8 @@ export function GardensView({ selectedHortaId, onSelectHorta, onDataChanged }: {
                   <h3 className="font-bold">Canteiros</h3>
                   <p className="mt-1 text-xs text-rd-muted">Seleciona um canteiro para ver as plantas.</p>
                   <div className="mt-3 grid gap-2">
-                    {canteiros.data?.map(canteiro => {
+                    {canteiros.loading && !canteiros.data ? <SkeletonList rows={2} /> : null}
+                    {canteirosList.map(canteiro => {
                       const active = canteiro.id === selectedCanteiroId;
                       return (
                         <button
@@ -464,7 +584,7 @@ export function GardensView({ selectedHortaId, onSelectHorta, onDataChanged }: {
                         </button>
                       );
                     })}
-                    {!canteiros.loading && !canteiros.data?.length ? <p className="text-sm text-rd-muted">Ainda não há canteiros nesta horta.</p> : null}
+                    {!canteiros.loading && !canteirosList.length ? <p className="text-sm text-rd-muted">Ainda não há canteiros nesta horta.</p> : null}
                   </div>
                 </article>
 
@@ -474,21 +594,28 @@ export function GardensView({ selectedHortaId, onSelectHorta, onDataChanged }: {
                       <h3 className="font-bold">Plantas</h3>
                       <p className="mt-1 text-xs text-rd-muted">{selectedCanteiro ? selectedCanteiro.nome : 'Seleciona um canteiro'}</p>
                     </div>
-                    <Button variant="secondary" disabled={!selectedCanteiro} onClick={() => setModal('planta')}>＋ Planta</Button>
+                    <div className="flex flex-wrap gap-1">
+                      <Button variant="danger" disabled={!selectedCanteiro} onClick={deleteCanteiro}>Apagar canteiro</Button>
+                      <Button variant="secondary" disabled={!selectedCanteiro} onClick={() => setModal('planta')}>＋ Planta</Button>
+                    </div>
                   </div>
                   <div className="mt-3 grid gap-2">
-                    {plantas.data?.map(planta => (
+                    {plantas.loading && !plantas.data ? <SkeletonList rows={2} /> : null}
+                    {plantasList.map(planta => (
                       <div key={planta.id} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-sm">
                         <div className="flex items-center justify-between gap-2">
                           <strong>{planta.nomeComum}</strong>
-                          <span className="text-[10px] font-bold uppercase text-rd-green">{planta.estado}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold uppercase text-rd-green">{planta.estado}</span>
+                            <button type="button" onClick={() => deletePlanta(planta)} className="text-[10px] font-bold text-red-300 hover:underline">Apagar</button>
+                          </div>
                         </div>
                         <p className="mt-1 text-xs text-rd-muted">
                           {[planta.variedade, `${planta.quantidade} un.`, planta.dataPlantacao ? `plantada ${formatDate(planta.dataPlantacao)}` : null].filter(Boolean).join(' · ')}
                         </p>
                       </div>
                     ))}
-                    {!plantas.loading && !plantas.data?.length ? <p className="text-sm text-rd-muted">{selectedCanteiro ? 'Ainda não há plantas neste canteiro.' : 'Escolhe um canteiro.'}</p> : null}
+                    {!plantas.loading && !plantasList.length ? <p className="text-sm text-rd-muted">{selectedCanteiro ? 'Ainda não há plantas neste canteiro.' : 'Escolhe um canteiro.'}</p> : null}
                   </div>
                 </article>
               </div>
@@ -496,16 +623,20 @@ export function GardensView({ selectedHortaId, onSelectHorta, onDataChanged }: {
               <article className="rounded-xl border border-white/10 bg-rd-card/60 p-4">
                 <h3 className="font-bold">Regas recentes</h3>
                 <div className="mt-3 grid gap-2">
-                  {regas.data?.map(rega => (
+                  {regas.loading && !regas.data ? <SkeletonList rows={2} /> : null}
+                  {regasList.map(rega => (
                     <div key={rega.id} className="flex items-center justify-between gap-3 rounded-lg border border-white/5 bg-black/20 px-3 py-2 text-sm">
                       <div>
                         <strong>{rega.litros} L</strong>
                         <span className="ml-2 text-xs text-rd-muted">{METODO_REGA_LABELS[rega.metodo]}</span>
                       </div>
-                      <span className="text-xs text-rd-muted">{formatDateTime(rega.dataEvento)}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-rd-muted">{formatDateTime(rega.dataEvento)}</span>
+                        <button type="button" onClick={() => deleteRega(rega)} className="text-[10px] font-bold text-red-300 hover:underline">Apagar</button>
+                      </div>
                     </div>
                   ))}
-                  {!regas.loading && !regas.data?.length ? <p className="text-sm text-rd-muted">Ainda não há regas registadas nesta horta.</p> : null}
+                  {!regas.loading && !regasList.length ? <p className="text-sm text-rd-muted">Ainda não há regas registadas nesta horta.</p> : null}
                 </div>
               </article>
             </>

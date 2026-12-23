@@ -91,6 +91,16 @@ export interface WikiPlanta extends BaseEntity {
   rega: string | null;
   solo: string | null;
   ph: string | null;
+  faseLunarIdeal: string | null;
+  faseLunarSementeira?: string | null;
+  faseLunarPoda?: string | null;
+  faseLunarColheita?: string | null;
+  editedManually?: boolean;
+  adubacaoRecomendada: string | null;
+  germinacao: string | null;
+  diasAteColheita: number | null;
+  companheirismo: string | null;
+  pragas: string[];
   tags: string[];
   fontes: string[];
   searchTokens?: string[];
@@ -115,6 +125,8 @@ export interface CadernoDoc extends BaseEntity {
   titulo: string;
   conteudoMd: string;
   tags: string[];
+  favorito: boolean;
+  fixado: boolean;
   searchTokens?: string[];
 }
 
@@ -136,6 +148,7 @@ export interface AnexoMedia extends BaseEntity {
   largura: number | null;
   altura: number | null;
   blob: Blob;
+  thumbnail: Blob | null;
 }
 
 export interface OutboxItem extends BaseEntity {
@@ -157,4 +170,10 @@ export interface BackupLog extends BaseEntity {
   estado: BackupEstado;
   concluidoEm: string | null;
   erro: string | null;
+}
+
+export interface AppMeta {
+  key: string;
+  value: unknown;
+  updatedAt: string;
 }

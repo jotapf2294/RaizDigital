@@ -1,10 +1,11 @@
 import type { RaizDigitalDatabase } from '@/db/database';
 import type { CadernoPasta } from '@/domain/entities';
+import { cadernoPastaSchema } from '@/domain/schemas';
 import { BaseRepository } from './base-repository';
 
 export class CadernoPastasRepository extends BaseRepository<CadernoPasta> {
   constructor(db: RaizDigitalDatabase) {
-    super(db, db.cadernoPastas, 'caderno_pasta');
+    super(db, db.cadernoPastas, 'caderno_pasta', cadernoPastaSchema);
   }
 
   async listOrdered(): Promise<CadernoPasta[]> {
