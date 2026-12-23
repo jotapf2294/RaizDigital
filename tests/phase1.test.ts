@@ -1,7 +1,10 @@
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackupService } from '@/backup/backup-service';
+import { BACKUP_MANIFEST_FILE } from '@/backup/backup-format';
+import { readTextFile, strToU8, unzipFiles, zipFiles } from '@/backup/zip';
 import { RaizDigitalDatabase } from '@/db/database';
+import { SEED_MARKER, seedLocalData } from '@/db/seed';
 import { TABLE_NAMES } from '@/db/schema';
 import { createBase } from '@/domain/base';
 import type { AnexoMedia, Canteiro, CadernoDoc, Horta, PlantaInstancia, WikiPlanta } from '@/domain/entities';
@@ -72,6 +75,12 @@ function makeWiki(overrides: Partial<WikiPlanta> = {}): WikiPlanta {
     rega: null,
     solo: null,
     ph: null,
+    faseLunarIdeal: null,
+    adubacaoRecomendada: null,
+    germinacao: null,
+    diasAteColheita: null,
+    companheirismo: null,
+    pragas: [],
     tags: ['solanaceae'],
     fontes: [],
     ...overrides
@@ -85,6 +94,8 @@ function makeDoc(pastaId: string | null, overrides: Partial<CadernoDoc> = {}): C
     titulo: 'Notas de compostagem',
     conteudoMd: 'Relação carbono azoto e humidade',
     tags: ['solo', 'composto'],
+    favorito: false,
+    fixado: false,
     ...overrides
   };
 }
@@ -111,6 +122,27 @@ describe('FASE 1 local-first', () => {
     expect(db.wikiPlantas.schema.indexes.some(index => index.name === 'searchTokens')).toBe(true);
     expect(db.cadernoDocs.schema.indexes.some(index => index.name === 'searchTokens')).toBe(true);
     expect(db.outbox.schema.indexes.some(index => index.name === '[status+availableAt]')).toBe(true);
+  });
+
+  it('faz seed local idempotente com as hortas de demonstração', async () => {
+    const first = await seedLocalData(db, repos);
+    expect(first.seeded).toBe(true);
+    expect(first.wiki.created).toBeGreaterThanOrEqual(10);
+    expect(first.wiki.created).toBeLessThanOrEqual(15);
+    const hortas = await repos.hortas.listActive();
+    expect(hortas.map(item => item.nome)).toEqual(expect.arrayContaining(['Horta Principal', 'Estufa', 'Varanda']));
+    expect(await db.meta.get(SEED_MARKER)).toBeTruthy();
+    const counts = {
+      hortas: await repos.hortas.countActive(),
+      wiki: await repos.wiki.countActive(),
+      docs: await repos.cadernoDocs.countActive()
+    };
+
+    const second = await seedLocalData(db, repos);
+    expect(second.seeded).toBe(false);
+    expect(await repos.hortas.countActive()).toBe(counts.hortas);
+    expect(await repos.wiki.countActive()).toBe(counts.wiki);
+    expect(await repos.cadernoDocs.countActive()).toBe(counts.docs);
   });
 
   it('gera UUIDv7 com timestamp próximo do presente e variante correta', () => {
@@ -219,7 +251,7 @@ describe('FASE 1 local-first', () => {
     expect(await db.hortas.get(horta.id)).toBeUndefined();
   });
 
-  it('exporta e restaura um backup JSON com Blobs e valida o checksum', async () => {
+  it('exporta e restaura um backup ZIP com Blobs e valida checksums', async () => {
     const horta = makeHorta({ nome: 'Horta backup' });
     await repos.hortas.create(horta);
     const blob = new Blob(['folha'], { type: 'text/plain' });
@@ -233,23 +265,32 @@ describe('FASE 1 local-first', () => {
       hashSha256: await sha256Hex(new Uint8Array(await blob.arrayBuffer())),
       largura: null,
       altura: null,
-      blob
+      blob,
+      thumbnail: new Blob(['thumb'], { type: 'text/plain' })
     };
     await repos.anexos.create(anexo);
 
     const service = new BackupService(db, repos.backups);
-    const artifact = await service.exportToJson();
+    const artifact = await service.exportToZip();
+    expect(artifact.bytes.length).toBeGreaterThan(0);
+    expect(artifact.mediaFiles).toBe(2);
     await db.hortas.delete(horta.id);
     await db.anexosMedia.delete(anexo.id);
 
-    const result = await service.importFromJson(artifact.json, artifact.fileName);
+    const preview = await service.previewBackup(artifact.bytes, artifact.fileName);
+    expect(preview.manifest.checksum).toBe(artifact.checksum);
+    const result = await service.restore(preview, 'replace');
     expect(result.restored).toBeGreaterThan(0);
     expect(await db.hortas.get(horta.id)).toMatchObject({ nome: 'Horta backup' });
     const restored = await db.anexosMedia.get(anexo.id);
     expect(await restored?.blob.text()).toBe('folha');
+    expect(await restored?.thumbnail?.text()).toBe('thumb');
 
-    const tampered = JSON.parse(artifact.json) as { tables: Record<string, unknown[]> };
+    const files = unzipFiles(artifact.bytes);
+    const tampered = JSON.parse(readTextFile(files, BACKUP_MANIFEST_FILE)) as { tables: Record<string, unknown[]> };
     tampered.tables.hortas = [];
-    await expect(service.importFromJson(JSON.stringify(tampered), 'mau.json')).rejects.toThrow(/integridade/);
+    files[BACKUP_MANIFEST_FILE] = strToU8(JSON.stringify(tampered));
+    const tamperedZip = await zipFiles(files);
+    await expect(service.previewBackup(tamperedZip, 'mau.zip')).rejects.toThrow(/assinatura/);
   });
 });

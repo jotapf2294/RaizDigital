@@ -13,7 +13,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      injectRegister: false,
       strategies: 'injectManifest',
       srcDir: 'src/sw',
       filename: 'service-worker.ts',
@@ -26,8 +27,10 @@ export default defineConfig({
         short_name: 'Raiz Digital',
         description: 'Gestão local-first de hortas',
         lang: 'pt-PT',
-        theme_color: '#111214',
-        background_color: '#111214',
+        id: './',
+        categories: ['productivity', 'utilities'],
+        theme_color: '#000000',
+        background_color: '#000000',
         display: 'standalone',
         start_url: './',
         scope: './',
@@ -45,6 +48,17 @@ export default defineConfig({
     }
   },
   build: {
-    target: 'es2022'
+    target: 'es2022',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          dexie: ['dexie'],
+          markdown: ['marked', 'dompurify'],
+          validation: ['zod'],
+          archive: ['fflate']
+        }
+      }
+    }
   }
 });

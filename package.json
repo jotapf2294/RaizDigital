@@ -5,19 +5,25 @@
   "type": "module",
   "description": "Raiz Digital - PWA local-first para gestão de hortas",
   "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify:offline": "vitest run tests/phase1.test.ts"
+    "verify:offline": "vitest run"
   },
   "dependencies": {
     "dexie": "4.4.7",
+    "dompurify": "^3.5.2",
+    "fflate": "^0.8.4",
+    "marked": "^18.4.2",
     "react": "19.1.1",
     "react-dom": "19.1.1",
-    "workbox-window": "7.4.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
