@@ -10,6 +10,7 @@ interface FetchEventLike extends ExtendableEventLike {
 interface ServiceWorkerScope {
   addEventListener(type: 'install' | 'activate', listener: (event: ExtendableEventLike) => void): void;
   addEventListener(type: 'fetch', listener: (event: FetchEventLike) => void): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
   skipWaiting(): Promise<void>;
   clients: { claim(): Promise<void> };
 }
@@ -31,8 +32,9 @@ function fingerprint(entries: Array<{ url: string; revision: string | null }>): 
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-const CACHE_NAME = `raiz-digital-${fingerprint(manifest)}`;
-const PRECACHE = manifest.map(entry => entry.url);
+const uniqueManifest = [...new Map(manifest.map(entry => [entry.url, entry])).values()];
+const CACHE_NAME = `raiz-digital-${fingerprint(uniqueManifest)}`;
+const PRECACHE = uniqueManifest.map(entry => entry.url);
 
 sw.addEventListener('install', event => {
   event.waitUntil(
@@ -55,6 +57,10 @@ sw.addEventListener('activate', event => {
 sw.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   event.respondWith(handleRequest(event.request));
+});
+
+sw.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') void sw.skipWaiting();
 });
 
 async function handleRequest(request: Request): Promise<Response> {
