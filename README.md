@@ -52,6 +52,7 @@ Não há dependência de rede em runtime. A aplicação funciona offline depois 
 - Drawer móvel e navegação sem desmontar a vista nem perder o scroll.
 - Barra lateral de canais pode ser escondida no desktop; a preferência fica guardada localmente.
 - Feedback tátil leve quando o dispositivo suporta `navigator.vibrate`.
+- Wiki e Caderno com master-detail responsivo: lista em mobile e painel de detalhe com separadores no desktop.
 
 ## Calendário lunar refinado
 
@@ -90,15 +91,55 @@ Não há dependência de rede em runtime. A aplicação funciona offline depois 
 await seedWikiPack(db, repos, { pack: 'completo', updateUnedited: true });
 ```
 
+## Dataset ibérico · Lotes 1–4
+
+- 132 espécies: `wiki-iberia-batch1.json` (1–33), `wiki-iberia-batch2.json` (34–66), `wiki-iberia-batch3.json` (67–99) e `wiki-iberia-batch4.json` (100–132).
+- O Lote 4 acrescenta 33 legumes, hortícolas, aromáticas e frutos comuns em Portugal.
+- Campos completos em PT-PT: clima ibérico, épocas, fases lunares, solo/pH, rega, adubação, espaçamento, germinação, colheita, companheirismo, pragas e fonte de referência.
+- `seedIberianBatch1()`, `seedIberianBatch2()`, `seedIberianBatch3()` e `seedIberianBatch4()` mapeiam os datasets para `WikiPlanta` com IDs determinísticos.
+- O dataset original completo fica também em `meta`.
+- Registos já editados manualmente não são substituídos sem `force`.
+- A integração é idempotente e corre no arranque da app.
+
+## Guias oficiais no Caderno
+
+- 28 guias de agricultura, solo, rega, proteção integrada, poda, citrinos, olival, vinha, montado, pós-colheita, segurança alimentar, resíduos, cultivo protegido, seca, frutos secos, pragas das couves, invasoras e segurança com máquinas.
+- Guardados na pasta **Guias Oficiais** do Caderno.
+- Cada guia inclui síntese operacional em PT-PT e fonte institucional (DGADR, INIAV, GPP, APA, ICNF, MAPA, FAO, EEA, IPMA ou Comissão Europeia).
+- O seed é idempotente e pode ser reposto com `force`.
+
+## Hortas avançadas
+
+- CRUD de hortas, canteiros/vasos e plantas ligadas à Wiki ou livres.
+- Cálculo puro de atraso de rega com frequência fixa, estação e chuva.
+- Rega em lote por horta ou canteiro numa única transação Dexie + outbox.
+- Planos de adubação com tipo, dose, intervalo, próxima data, aplicação e histórico.
+- Diário por planta com colheitas, pragas/tratamentos e fotografias comprimidas.
+
+## Android / Capacitor
+
+- Configuração em `capacitor.config.ts`.
+- Plataforma Android em `android/`.
+- Transferência/partilha nativa em `src/platform/backup-transfer.ts`.
+- Guia completo e checklist: `docs/ANDROID_CAPACITOR.md`.
+
+```powershell
+npm run cap:android
+```
+
+Requer Android Studio + Android SDK. O Dexie/IndexedDB mantém-se intacto na WebView.
+
 ## Comandos
 
 ```bash
 npm install
-npm run dev        # desenvolvimento
-npm run build      # typecheck + build de produção
-npm test           # testes Dexie/IndexedDB com fake-indexeddb
-npm run verify:offline
-npm run preview    # serve o build para testar o Service Worker
+npm run dev             # desenvolvimento
+npm run build           # typecheck + build de produção
+npm run typecheck       # só a verificação de tipos
+npm test                # testes Dexie/IndexedDB com fake-indexeddb
+npm run test:watch      # testes em modo watch
+npm run verify:offline  # build + testes (verificação completa offline)
+npm run preview         # serve o build para testar o Service Worker
 ```
 
 Requer Node.js 20+.
@@ -171,7 +212,11 @@ A aplicação pede `navigator.storage.persist()` quando possível e mostra uso/q
 - rollback quando o ZIP ou o import falham a meio;
 - conflitos de merge por `updatedAt`;
 - Wiki com mais de 1.000 plantas;
-- idempotência do seed, Pack Inicial/Completo e atualização sem tocar em fichas editadas.
+- idempotência do seed, Pack Inicial/Completo e atualização sem tocar em fichas editadas;
+- integração idempotente dos lotes ibéricos e reposição forçada;
+- cálculo de atraso de rega e ajuste por estação/chuva;
+- rega em lote transacional com rollback;
+- aplicação de planos de adubação e diário por planta.
 
 Para testar o Service Worker no browser:
 

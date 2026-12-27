@@ -1,8 +1,8 @@
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BackupService } from '@/backup/backup-service';
-import { BACKUP_MANIFEST_FILE } from '@/backup/backup-format';
-import { readTextFile, unzipFiles, zipFiles } from '@/backup/zip';
+import { BACKUP_MANIFEST_FILE, canonicalJson } from '@/backup/backup-format';
+import { readTextFile, strToU8, unzipFiles, zipFiles } from '@/backup/zip';
 import { RaizDigitalDatabase } from '@/db/database';
 import { createBase } from '@/domain/base';
 import type { AnexoMedia, Horta, WikiPlanta } from '@/domain/entities';
@@ -173,4 +173,30 @@ describe('FASE 6 backup/restore e stresse', () => {
     expect(found).toHaveLength(50);
     expect(found.every(item => item.nomeComum.startsWith('Planta '))).toBe(true);
   }, 20000);
+
+  it('restaura um backup antigo sem a tabela planos_adubacao (esquema 4)', async () => {
+    await repos.hortas.create(makeHorta());
+    const artifact = await service.exportToZip();
+    const files = unzipFiles(artifact.bytes);
+    const manifest = JSON.parse(readTextFile(files, BACKUP_MANIFEST_FILE)) as any;
+
+    // Simula um backup de esquema 4: remove a tabela introduzida na v5
+    delete manifest.tables.planos_adubacao;
+    delete manifest.recordCounts.planos_adubacao;
+    delete manifest.tableChecksums.planos_adubacao;
+    manifest.schemaVersion = 4;
+
+    // Recalcula a assinatura global sem a tabela removida
+    const { checksum, ...base } = manifest;
+    manifest.checksum = await sha256Hex(canonicalJson(base));
+
+    files[BACKUP_MANIFEST_FILE] = strToU8(JSON.stringify(manifest));
+    const oldZip = await zipFiles(files);
+
+    const preview = await service.previewBackup(oldZip, 'backup-antigo.zip');
+    expect(preview.tables.planos_adubacao).toEqual([]);
+    await service.restore(preview, 'replace');
+    expect(await db.hortas.count()).toBe(1);
+    expect(await db.planosAdubacao.count()).toBe(0);
+  });
 });
