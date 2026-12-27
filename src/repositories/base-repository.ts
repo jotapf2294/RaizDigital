@@ -61,6 +61,26 @@ export abstract class BaseRepository<T extends BaseEntity> {
     });
   }
 
+  async createMany(entities: T[]): Promise<T[]> {
+    if (!entities.length) return [];
+    if (entities.some(entity => entity.deletedAt)) throw new ValidationError('Um registo novo não pode ter deletedAt.');
+    const prepared = entities.map(entity => this.validate(this.prepareForWrite(entity)));
+    return this.db.transaction('rw', [this.table, this.db.outbox], async () => {
+      for (const entity of prepared) {
+        await this.table.add(entity);
+        if (this.emitOutbox) {
+          await enqueueOutbox(this.db.outbox, {
+            aggregateType: this.aggregateType,
+            aggregateId: entity.id,
+            eventType: 'created',
+            payload: entity
+          });
+        }
+      }
+      return prepared;
+    });
+  }
+
   async update(entity: T): Promise<T> {
     if (entity.deletedAt) throw new ValidationError('Um registo atualizado não pode ter deletedAt. Usa softDelete ou restore.');
     const prepared = this.validate({ ...this.prepareForWrite(entity), updatedAt: nowIso() });

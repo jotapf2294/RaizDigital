@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 let registration: ServiceWorkerRegistration | null = null;
 let reloadOnControllerChange = false;
 let registered = false;
@@ -16,6 +18,7 @@ function watchInstallation(worker: ServiceWorker | null): void {
 }
 
 export async function registerServiceWorker(): Promise<void> {
+  if (Capacitor.isNativePlatform()) return;
   if (registered || !('serviceWorker' in navigator)) return;
   registered = true;
   try {

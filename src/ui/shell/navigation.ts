@@ -5,7 +5,6 @@ export interface NavigationEntry {
   hortaId: string | null;
   canteiroId: string | null;
   wikiQuery: string;
-  cadernoQuery: string;
 }
 
 export interface NavigationHistory {
@@ -21,7 +20,7 @@ export type NavigationAction =
 const MAX_HISTORY = 50;
 
 export const INITIAL_NAVIGATION: NavigationHistory = {
-  entries: [{ channel: 'inicio', hortaId: null, canteiroId: null, wikiQuery: '', cadernoQuery: '' }],
+  entries: [{ channel: 'inicio', hortaId: null, canteiroId: null, wikiQuery: '' }],
   index: 0
 };
 
@@ -33,8 +32,7 @@ function sameEntry(left: NavigationEntry, right: NavigationEntry): boolean {
   return left.channel === right.channel
     && left.hortaId === right.hortaId
     && left.canteiroId === right.canteiroId
-    && left.wikiQuery === right.wikiQuery
-    && left.cadernoQuery === right.cadernoQuery;
+    && left.wikiQuery === right.wikiQuery;
 }
 
 export function navigationReducer(state: NavigationHistory, action: NavigationAction): NavigationHistory {
@@ -46,8 +44,7 @@ export function navigationReducer(state: NavigationHistory, action: NavigationAc
     channel: action.channel,
     hortaId: action.channel === 'hortas' ? current.hortaId : null,
     canteiroId: action.channel === 'hortas' ? current.canteiroId : null,
-    wikiQuery: action.channel === 'wiki' ? current.wikiQuery : '',
-    cadernoQuery: action.channel === 'caderno' ? current.cadernoQuery : ''
+    wikiQuery: action.channel === 'wiki' ? current.wikiQuery : ''
   };
   if (action.context?.hortaId !== undefined) {
     next.hortaId = action.context.hortaId;
@@ -55,7 +52,6 @@ export function navigationReducer(state: NavigationHistory, action: NavigationAc
   }
   if (action.context?.canteiroId !== undefined) next.canteiroId = action.context.canteiroId;
   if (action.context?.wikiQuery !== undefined) next.wikiQuery = action.context.wikiQuery;
-  if (action.context?.cadernoQuery !== undefined) next.cadernoQuery = action.context.cadernoQuery;
 
   if (sameEntry(current, next)) return state;
   const entries = [...state.entries.slice(0, state.index + 1), next].slice(-MAX_HISTORY);

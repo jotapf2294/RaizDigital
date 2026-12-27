@@ -26,7 +26,7 @@ export function Modal({ open, title, onClose, children, footer }: { open: boolea
       onClick={event => {
         if (event.target === dialogRef.current) onClose();
       }}
-      className="w-[min(720px,calc(100vw-24px))] rounded-2xl border border-white/10 bg-rd-panel p-0 text-rd-text shadow-2xl"
+      className="m-auto w-[min(720px,calc(100vw-24px))] rounded-2xl border border-white/10 bg-rd-panel p-0 text-rd-text shadow-2xl"
     >
       <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
         <h2 id={titleId} className="text-lg font-bold">{title}</h2>

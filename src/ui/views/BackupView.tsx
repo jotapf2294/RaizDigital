@@ -2,8 +2,8 @@ import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { requestPersistentStorage } from '@/db';
 import { BackupService } from '@/backup/backup-service';
 import type { BackupPreview, RestoreConflict, RestoreMode } from '@/backup/backup-format';
-import { bytesToArrayBuffer } from '@/domain/blob';
 import { StorageQuotaError } from '@/domain/errors';
+import { createBackupTransferAdapter } from '@/platform/backup-transfer';
 import { useDatabase } from '../context/DatabaseContext';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { formatBytes, formatDateTime } from '../lib/format';
@@ -11,29 +11,11 @@ import { haptic } from '../lib/haptic';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 
-function downloadZip(bytes: Uint8Array, fileName: string): void {
-  const url = URL.createObjectURL(new Blob([bytesToArrayBuffer(bytes)], { type: 'application/zip' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-async function shareZip(bytes: Uint8Array, fileName: string): Promise<boolean> {
-  if (typeof File === 'undefined') return false;
-  const file = new File([bytesToArrayBuffer(bytes)], fileName, { type: 'application/zip' });
-  if (!navigator.share || !navigator.canShare?.({ files: [file] })) return false;
-  await navigator.share({ files: [file], title: 'Backup Raiz Digital' });
-  return true;
-}
-
 export function BackupView() {
   const { db, repos, storage, refreshStorage } = useDatabase();
   const { showToast } = useToast();
   const service = useMemo(() => new BackupService(db, repos.backups), [db, repos.backups]);
+  const transfer = useMemo(() => createBackupTransferAdapter(), []);
   const logs = useAsyncData(async () => {
     const [recent, outbox] = await Promise.all([repos.backups.listRecent(12), repos.outbox.countPending()]);
     return { recent, outbox };
@@ -55,25 +37,24 @@ export function BackupView() {
     setMessage(null);
     try {
       const artifact = await service.exportToZip();
-      if (share) {
-        let shared = false;
-        try {
-          shared = await shareZip(artifact.bytes, artifact.fileName);
-        } catch (reason) {
-          if (reason instanceof DOMException && reason.name === 'AbortError') {
-            logs.reload();
-            await refreshStorage();
-            return;
-          }
-        }
-        if (!shared) downloadZip(artifact.bytes, artifact.fileName);
-        setMessage(shared ? `Backup partilhado: ${artifact.fileName} (${formatBytes(artifact.size)}).` : `Partilha indisponível; ZIP descarregado: ${artifact.fileName} (${formatBytes(artifact.size)}).`);
+      const outcome = await transfer.transfer({
+        bytes: artifact.bytes,
+        fileName: artifact.fileName,
+        mimeType: 'application/zip',
+        title: 'Backup Raiz Digital',
+        text: 'Backup local da Raiz Digital'
+      }, share ? 'share' : 'save');
+      if (outcome.result === 'cancelled') {
+        setMessage('Partilha cancelada; o backup ficou registado no histórico.');
       } else {
-        downloadZip(artifact.bytes, artifact.fileName);
-        setMessage(`Backup descarregado: ${artifact.fileName} (${formatBytes(artifact.size)}).`);
+        setMessage(outcome.result === 'saved'
+          ? `Backup guardado: ${outcome.path ?? artifact.fileName}`
+          : outcome.result === 'shared'
+            ? `Backup partilhado: ${artifact.fileName} (${formatBytes(artifact.size)}).`
+            : `Backup descarregado: ${artifact.fileName} (${formatBytes(artifact.size)}).`);
+        haptic(10);
+        showToast('Backup preparado.', 'success');
       }
-      haptic(10);
-      showToast('Backup preparado.', 'success');
       logs.reload();
       await refreshStorage();
     } catch (reason) {
@@ -86,6 +67,8 @@ export function BackupView() {
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = event.target.files?.[0];
+    // Permite re-selecionar o mesmo ficheiro depois de uma tentativa falhada.
+    event.target.value = '';
     if (!file) return;
     setBusy(true);
     setError(null);
@@ -93,8 +76,8 @@ export function BackupView() {
     setConflicts([]);
     setReloadSuggested(false);
     try {
-      const data = new Uint8Array(await file.arrayBuffer());
-      const parsed = await service.previewBackup(data, file.name);
+      const imported = await transfer.readFile(file);
+      const parsed = await service.previewBackup(imported.bytes, imported.fileName);
       setPreview(parsed);
       setMessage(`Backup validado: ${file.name}.`);
     } catch (reason) {

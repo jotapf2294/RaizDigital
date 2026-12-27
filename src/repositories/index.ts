@@ -11,6 +11,8 @@ import { EventosAdubacaoRepository, EventosRegaRepository } from './eventos-repo
 import { HortasRepository } from './hortas-repository';
 import { OutboxRepository } from './outbox-repository';
 import { PlantasRepository } from './plantas-repository';
+import { PlanosAdubacaoRepository } from './planos-adubacao-repository';
+import { RotationMutesRepository } from './rotation-mutes-repository';
 import { WikiRepository } from './wiki-repository';
 import { WikiRevisoesRepository } from './wiki-revisoes-repository';
 
@@ -20,6 +22,7 @@ export interface Repositories {
   plantas: PlantasRepository;
   eventosRega: EventosRegaRepository;
   eventosAdubacao: EventosAdubacaoRepository;
+  planosAdubacao: PlanosAdubacaoRepository;
   diarios: DiariosRepository;
   wiki: WikiRepository;
   wikiRevisoes: WikiRevisoesRepository;
@@ -30,6 +33,7 @@ export interface Repositories {
   outbox: OutboxRepository;
   backups: BackupsLogRepository;
   cardActions: CardActionsRepository;
+  rotationMutes: RotationMutesRepository;
 }
 
 export function createRepositories(db: RaizDigitalDatabase): Repositories {
@@ -39,6 +43,7 @@ export function createRepositories(db: RaizDigitalDatabase): Repositories {
     plantas: new PlantasRepository(db),
     eventosRega: new EventosRegaRepository(db),
     eventosAdubacao: new EventosAdubacaoRepository(db),
+    planosAdubacao: new PlanosAdubacaoRepository(db),
     diarios: new DiariosRepository(db),
     wiki: new WikiRepository(db),
     wikiRevisoes: new WikiRevisoesRepository(db),
@@ -48,7 +53,8 @@ export function createRepositories(db: RaizDigitalDatabase): Repositories {
     anexos: new AnexosMediaRepository(db),
     outbox: new OutboxRepository(db),
     backups: new BackupsLogRepository(db),
-    cardActions: new CardActionsRepository(db)
+    cardActions: new CardActionsRepository(db),
+    rotationMutes: new RotationMutesRepository(db)
   };
 }
 

@@ -4,10 +4,9 @@ import { formatBytes } from '../lib/format';
 import { cx } from '../lib/cx';
 import { getChannel, MAIN_CHANNEL_IDS, type ChannelId } from './channels';
 
-export function ChannelDrawer({ activeChannel, onSelect, onOpenSearch, onClose }: {
+export function ChannelDrawer({ activeChannel, onSelect, onClose }: {
   activeChannel: ChannelId;
   onSelect: (channel: ChannelId) => void;
-  onOpenSearch: () => void;
   onClose?: () => void;
 }) {
   const { repos, storage } = useDatabase();
@@ -41,10 +40,11 @@ export function ChannelDrawer({ activeChannel, onSelect, onOpenSearch, onClose }
                 onClick={() => onSelect(id)}
                 aria-current={active ? 'page' : undefined}
                 className={cx(
-                  'flex min-h-11 items-center gap-2 rounded-md px-2 text-left text-sm font-semibold transition',
+                  'relative flex min-h-11 items-center gap-2 rounded-md pl-3 pr-2 text-left text-sm font-semibold transition',
                   active ? 'bg-rd-card text-rd-text' : 'text-rd-muted hover:bg-white/5 hover:text-rd-text'
                 )}
               >
+                {active ? <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-full bg-rd-primary" aria-hidden="true" /> : null}
                 <span className="w-5 text-center" aria-hidden="true">{channel.icon}</span>
                 <span className="min-w-0 truncate">{channel.label}</span>
               </button>
@@ -54,10 +54,6 @@ export function ChannelDrawer({ activeChannel, onSelect, onOpenSearch, onClose }
 
         <h2 className="mt-5 px-2 pb-1 text-[10px] font-black uppercase tracking-[0.16em] text-rd-muted">Utilidades</h2>
         <div className="grid gap-1">
-          <button type="button" onClick={onOpenSearch} className="flex min-h-11 items-center justify-between gap-2 rounded-md px-2 text-left text-sm font-semibold text-rd-muted transition hover:bg-white/5 hover:text-rd-text">
-            <span className="flex items-center gap-2"><span aria-hidden="true">🔎</span>Command Palette</span>
-            <kbd className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-[10px] font-bold">Ctrl/⌘ K</kbd>
-          </button>
           <button
             type="button"
             onClick={() => onSelect('backup')}

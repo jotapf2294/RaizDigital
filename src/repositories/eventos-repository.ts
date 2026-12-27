@@ -29,4 +29,9 @@ export class EventosAdubacaoRepository extends BaseRepository<EventoAdubacao> {
       .sort((left, right) => right.dataEvento.localeCompare(left.dataEvento))
       .slice(0, limit);
   }
+
+  async listByPlano(planoId: string, limit = 50): Promise<EventoAdubacao[]> {
+    const records = await this.table.filter(item => !item.deletedAt && item.planoId === planoId).toArray();
+    return records.sort((left, right) => right.dataEvento.localeCompare(left.dataEvento)).slice(0, limit);
+  }
 }

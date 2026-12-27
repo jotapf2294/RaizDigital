@@ -12,7 +12,6 @@ import { WikiView } from '../views/WikiView';
 import { BottomNav } from './BottomNav';
 import { ChannelDrawer } from './ChannelDrawer';
 import { ChannelHeader } from './ChannelHeader';
-import { CommandPalette, type CommandQuickAction } from './CommandPalette';
 import { currentNavigation, INITIAL_NAVIGATION, navigationReducer } from './navigation';
 import type { ChannelId, ChannelNavigationContext } from './channels';
 
@@ -29,10 +28,7 @@ export function AppShell() {
       return false;
     }
   });
-  const [commandOpen, setCommandOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
-  const [quickRegaSignal, setQuickRegaSignal] = useState(0);
-  const [newNoteSignal, setNewNoteSignal] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,27 +51,18 @@ export function AppShell() {
     contentRef.current?.scrollTo({ top: 0 });
   }, [navigationEntry]);
 
+  // Fecha o drawer móvel com Escape (acessibilidade).
   useEffect(() => {
+    if (!drawerOpen) return;
     const handler = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase('pt-PT') === 'k') {
-        event.preventDefault();
-        haptic(6);
-        setCommandOpen(true);
-      }
+      if (event.key === 'Escape') setDrawerOpen(false);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, []);
-
-  const resetTransientSignals = () => {
-    setQuickRegaSignal(0);
-    setNewNoteSignal(0);
-  };
+  }, [drawerOpen]);
 
   const selectChannel = (channel: ChannelId, context?: ChannelNavigationContext) => {
     haptic(8);
-    if (channel !== 'hortas') setQuickRegaSignal(0);
-    if (channel !== 'caderno') setNewNoteSignal(0);
     dispatchNavigation({ type: 'navigate', channel, context });
     setDrawerOpen(false);
   };
@@ -99,20 +86,6 @@ export function AppShell() {
   }
 
   const sidebarVisible = isDesktop ? !sidebarCollapsed : drawerOpen;
-
-  function handleQuickAction(action: CommandQuickAction): void {
-    if (action === 'rega') {
-      selectChannel('hortas');
-      setQuickRegaSignal(value => value + 1);
-      return;
-    }
-    if (action === 'nota') {
-      selectChannel('caderno');
-      setNewNoteSignal(value => value + 1);
-      return;
-    }
-    selectChannel('backup');
-  }
 
   return (
     <div className="flex h-dvh overflow-hidden bg-rd-bg text-rd-text">
@@ -139,15 +112,10 @@ export function AppShell() {
           activeChannel={navigationEntry.channel}
           onSelect={selectChannel}
           onClose={() => setDrawerOpen(false)}
-          onOpenSearch={() => {
-            haptic(6);
-            setCommandOpen(true);
-            setDrawerOpen(false);
-          }}
         />
       </div>
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col" inert={!isDesktop && drawerOpen}>
         <ChannelHeader
           channelId={navigationEntry.channel}
           persisted={storage.persisted}
@@ -160,32 +128,7 @@ export function AppShell() {
             haptic(6);
             setSidebarCollapsed(value => !value);
           }}
-          canGoBack={navigation.index > 0}
-          canGoForward={navigation.index < navigation.entries.length - 1}
-          onBack={() => {
-            haptic(6);
-            resetTransientSignals();
-            dispatchNavigation({ type: 'back' });
-          }}
-          onForward={() => {
-            haptic(6);
-            resetTransientSignals();
-            dispatchNavigation({ type: 'forward' });
-          }}
         />
-        <div className="flex items-center gap-2 border-b border-white/10 bg-rd-bg px-3 py-2 md:px-6">
-          <CommandPalette
-            open={commandOpen}
-            onOpen={() => {
-              haptic(6);
-              setCommandOpen(true);
-            }}
-            onClose={() => setCommandOpen(false)}
-            onNavigate={selectChannel}
-            onQuickAction={handleQuickAction}
-          />
-          <span className="ml-auto hidden text-[10px] font-bold uppercase tracking-[0.14em] text-rd-muted sm:inline">Offline-first</span>
-        </div>
         <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:p-6">
           {navigationEntry.channel === 'inicio' ? <TodayView onNavigate={selectChannel} /> : null}
           {navigationEntry.channel === 'hortas' ? (
@@ -194,18 +137,17 @@ export function AppShell() {
               focusCanteiroId={navigationEntry.canteiroId}
               onSelectHorta={id => selectChannel('hortas', { hortaId: id, canteiroId: null })}
               onDataChanged={hortas.reload}
-              quickRegaSignal={quickRegaSignal}
             />
           ) : null}
           {navigationEntry.channel === 'wiki' ? <WikiView focusQuery={navigationEntry.wikiQuery} /> : null}
           {navigationEntry.channel === 'caderno' ? (
-            <NotebookView focusQuery={navigationEntry.cadernoQuery} onInternalLink={handleInternalLink} createDocSignal={newNoteSignal} />
+            <NotebookView onInternalLink={handleInternalLink} />
           ) : null}
           {navigationEntry.channel === 'backup' ? <BackupView /> : null}
         </div>
       </main>
 
-      <BottomNav activeChannel={navigationEntry.channel} onSelect={selectChannel} />
+      <BottomNav activeChannel={navigationEntry.channel} onSelect={selectChannel} inert={!isDesktop && drawerOpen} />
     </div>
   );
 }

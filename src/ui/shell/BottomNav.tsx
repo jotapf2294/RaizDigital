@@ -1,10 +1,11 @@
 import { getChannel, MAIN_CHANNEL_IDS, type ChannelId, type MainChannelId } from './channels';
 import { cx } from '../lib/cx';
 
-export function BottomNav({ activeChannel, onSelect }: { activeChannel: ChannelId; onSelect: (id: MainChannelId) => void }) {
+export function BottomNav({ activeChannel, onSelect, inert = false }: { activeChannel: ChannelId; onSelect: (id: MainChannelId) => void; inert?: boolean }) {
   return (
     <nav
       aria-label="Navegação principal"
+      inert={inert}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-rd-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       <div className="flex items-stretch">

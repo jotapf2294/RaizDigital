@@ -15,4 +15,12 @@ export class DiariosRepository extends BaseRepository<DiarioCampo> {
       .sort((left, right) => right.dataEvento.localeCompare(left.dataEvento))
       .slice(0, limit);
   }
+
+  async listByPlanta(plantaInstanciaId: string, limit = 50): Promise<DiarioCampo[]> {
+    const records = await this.db.diariosCampo.where('plantaInstanciaId').equals(plantaInstanciaId).toArray();
+    return records
+      .filter(item => !item.deletedAt)
+      .sort((left, right) => right.dataEvento.localeCompare(left.dataEvento))
+      .slice(0, limit);
+  }
 }
