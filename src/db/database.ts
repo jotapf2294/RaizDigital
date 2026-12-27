@@ -13,6 +13,8 @@ import type {
   Horta,
   OutboxItem,
   PlantaInstancia,
+  PlanoAdubacao,
+  RotationMute,
   WikiPlanta,
   WikiRevisao
 } from '@/domain/entities';
@@ -34,6 +36,8 @@ export class RaizDigitalDatabase extends Dexie {
   get cadernoDocs(): Table<CadernoDoc, string> { return this.table<CadernoDoc, string>('caderno_docs'); }
   get cadernoRevisoes(): Table<CadernoRevisao, string> { return this.table<CadernoRevisao, string>('caderno_revisoes'); }
   get anexosMedia(): Table<AnexoMedia, string> { return this.table<AnexoMedia, string>('anexos_media'); }
+  get planosAdubacao(): Table<PlanoAdubacao, string> { return this.table<PlanoAdubacao, string>('planos_adubacao'); }
+  get rotationMutes(): Table<RotationMute, string> { return this.table<RotationMute, string>('rotation_mutes'); }
   get backupsLog(): Table<BackupLog, string> { return this.table<BackupLog, string>('backups_log'); }
 
   constructor(name = 'raiz-digital') {

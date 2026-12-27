@@ -6,7 +6,8 @@ import type {
   MetodoRega,
   OutboxEventType,
   OutboxStatus,
-  PlantaEstado
+  PlantaEstado,
+  PlanoAdubacaoTipo
 } from './codes';
 
 export interface Horta extends BaseEntity {
@@ -64,6 +65,22 @@ export interface EventoAdubacao extends BaseEntity {
   unidade: string;
   metodo: string | null;
   notas: string | null;
+  planoId?: string | null;
+}
+
+export interface PlanoAdubacao extends BaseEntity {
+  hortaId: string;
+  canteiroId: string | null;
+  plantaInstanciaId: string | null;
+  tipo: PlanoAdubacaoTipo;
+  produto: string;
+  dose: number;
+  unidade: string;
+  intervalDays: number;
+  nextDueAt: string;
+  lastAppliedAt: string | null;
+  ativo: boolean;
+  notas: string | null;
 }
 
 export interface DiarioCampo extends BaseEntity {
@@ -118,6 +135,7 @@ export interface CadernoPasta extends BaseEntity {
   nome: string;
   pastaPaiId: string | null;
   ordem: number;
+  icone?: string | null;
 }
 
 export interface CadernoDoc extends BaseEntity {
@@ -170,6 +188,14 @@ export interface BackupLog extends BaseEntity {
   estado: BackupEstado;
   concluidoEm: string | null;
   erro: string | null;
+}
+
+export interface RotationMute extends BaseEntity {
+  canteiroId: string | null;
+  wikiPlantaId: string | null;
+  epoca: string | null;
+  motivo: string | null;
+  ate: string | null;
 }
 
 export interface AppMeta {

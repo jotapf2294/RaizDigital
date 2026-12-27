@@ -14,5 +14,6 @@ export * from './season';
 export * from './search';
 export * from './text-diff';
 export * from './time';
+export * from './watering';
 export * from './wiki-templates';
 export * from './wiki-transfer';

@@ -179,30 +179,37 @@ export function buildLunarAgenda(input: LunarAgendaInput): LunarAgenda {
   const evitarHoje = uniqueById(items.filter(item => item.bucket === 'evitar')).sort((left, right) => right.priority - left.priority).slice(0, 8);
 
   const proximas72h: LunarAgendaItem[] = [];
+  const seenChanges = new Set<string>();
+  const seenEclipses = new Set<string>();
   let previousPhase = astronomy.phase.key;
   let previousTrend = astronomy.trend;
   for (let hours = 6; hours <= 72; hours += 6) {
     const date = new Date(input.now.getTime() + hours * 3600000);
     const future = lunarAstronomy(date, input.rules);
     if (future.phase.key !== previousPhase || future.trend !== previousTrend) {
-      const futureWindow = lunarWorkWindow(future, input.rules);
-      proximas72h.push({
-        id: `mudanca:${future.phase.key}:${future.trend}:${hours}`,
-        bucket: 'proximas',
-        title: `Em ${hours}h: ${future.phase.name} · Lua ${future.trend}`,
-        reason: futureWindow.summary,
-        priority: 60,
-        at: future.date,
-        wikiPlantaId: null,
-        hortaId: null,
-        plantaInstanciaId: null
-      });
+      const changeKey = `${future.phase.key}:${future.trend}`;
+      if (!seenChanges.has(changeKey)) {
+        seenChanges.add(changeKey);
+        const futureWindow = lunarWorkWindow(future, input.rules);
+        proximas72h.push({
+          id: `mudanca:${changeKey}`,
+          bucket: 'proximas',
+          title: `Em ${hours}h: ${future.phase.name} · Lua ${future.trend}`,
+          reason: futureWindow.summary,
+          priority: 60,
+          at: future.date,
+          wikiPlantaId: null,
+          hortaId: null,
+          plantaInstanciaId: null
+        });
+      }
       previousPhase = future.phase.key;
       previousTrend = future.trend;
     }
-    if (future.eclipseAlert) {
+    if (future.eclipseAlert && !seenEclipses.has(future.eclipseAlert.kind)) {
+      seenEclipses.add(future.eclipseAlert.kind);
       proximas72h.push({
-        id: `eclipse:${hours}`,
+        id: `eclipse:${future.eclipseAlert.kind}`,
         bucket: 'proximas',
         title: `Em ${hours}h: alerta de eclipse`,
         reason: future.eclipseAlert.message,

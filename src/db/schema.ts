@@ -1,10 +1,12 @@
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 6;
 export const META_TABLE = 'meta';
+export const PLANOS_ADUBACAO_TABLE = 'planos_adubacao';
 
 export const DEXIE_SCHEMA: Record<string, string> = {
   hortas: 'id, deletedAt, updatedAt, nome, tipo',
   canteiros: 'id, hortaId, deletedAt, updatedAt, [hortaId+deletedAt], codigo',
   plantas_instancias: 'id, canteiroId, wikiPlantaId, deletedAt, updatedAt, [canteiroId+deletedAt], estado',
+  rotation_mutes: 'id, canteiroId, wikiPlantaId, epoca, deletedAt, updatedAt, [canteiroId+epoca]',
   eventos_rega: 'id, hortaId, canteiroId, plantaInstanciaId, deletedAt, updatedAt, dataEvento, [hortaId+dataEvento], [canteiroId+dataEvento]',
   eventos_adubacao: 'id, hortaId, canteiroId, plantaInstanciaId, deletedAt, updatedAt, dataEvento, [hortaId+dataEvento], [canteiroId+dataEvento]',
   diarios_campo: 'id, hortaId, canteiroId, plantaInstanciaId, deletedAt, updatedAt, dataEvento, tipo, [hortaId+dataEvento]',
@@ -18,4 +20,4 @@ export const DEXIE_SCHEMA: Record<string, string> = {
   backups_log: 'id, createdAt, updatedAt, estado'
 };
 
-export const TABLE_NAMES = Object.freeze([...Object.keys(DEXIE_SCHEMA), META_TABLE]);
+export const TABLE_NAMES = Object.freeze([...Object.keys(DEXIE_SCHEMA), META_TABLE, PLANOS_ADUBACAO_TABLE]);

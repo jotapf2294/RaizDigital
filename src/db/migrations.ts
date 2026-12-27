@@ -80,6 +80,21 @@ export const MIGRATIONS: readonly DexieMigration[] = [
         record.searchTokens = wikiSearchTokens(record);
       });
     }
+  },
+  {
+    version: 5,
+    schema: {
+      ...SEARCH_SCHEMA,
+      planos_adubacao: 'id, hortaId, canteiroId, plantaInstanciaId, ativo, nextDueAt, deletedAt, updatedAt, [hortaId+ativo], [canteiroId+ativo], [plantaInstanciaId+ativo]'
+    }
+  },
+  {
+    version: 6,
+    schema: {
+      ...SEARCH_SCHEMA,
+      planos_adubacao: 'id, hortaId, canteiroId, plantaInstanciaId, ativo, nextDueAt, deletedAt, updatedAt, [hortaId+ativo], [canteiroId+ativo], [plantaInstanciaId+ativo]',
+      rotation_mutes: 'id, canteiroId, wikiPlantaId, epoca, deletedAt, updatedAt, [canteiroId+epoca]'
+    }
   }
 ];
 

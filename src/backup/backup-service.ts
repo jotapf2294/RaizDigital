@@ -1,5 +1,11 @@
 import type { RaizDigitalDatabase } from '@/db/database';
 import { SCHEMA_VERSION, TABLE_NAMES } from '@/db/schema';
+
+// Tabelas introduzidas em cada versão do esquema. Backups de versões anteriores
+// não contêm essas tabelas; ao restaurar, preenchem-se com [].
+export const TABLE_INTRODUCED_IN: Record<string, number> = {
+  planos_adubacao: 5
+};
 import { getStorageStatus, isQuotaExceeded } from '@/db/storage';
 import { createBase } from '@/domain/base';
 import { bytesToArrayBuffer } from '@/domain/blob';
@@ -232,8 +238,18 @@ export class BackupService {
       if (!knownTables.has(tableName)) throw new ValidationError(`Tabela desconhecida no backup: ${tableName}.`);
     }
     for (const tableName of TABLE_NAMES) {
-      const rows = manifest.tables[tableName];
-      if (!Array.isArray(rows)) throw new ValidationError(`O backup não contém a tabela ${tableName}.`);
+      let rows = manifest.tables[tableName];
+      const introducedIn = TABLE_INTRODUCED_IN[tableName];
+      if (!Array.isArray(rows)) {
+        if (introducedIn && introducedIn > manifest.schemaVersion) {
+          rows = [];
+          manifest.tables[tableName] = rows;
+          manifest.recordCounts[tableName] = 0;
+          manifest.tableChecksums[tableName] = await sha256Hex(canonicalJson([]));
+        } else {
+          throw new ValidationError(`O backup não contém a tabela ${tableName}.`);
+        }
+      }
       if (manifest.recordCounts[tableName] !== rows.length) throw new ValidationError(`Contagem inválida para ${tableName}.`);
       if (manifest.tableChecksums[tableName] !== await sha256Hex(canonicalJson(rows))) {
         throw new ValidationError(`Checksum inválido para ${tableName}.`);

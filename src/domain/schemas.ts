@@ -2,11 +2,13 @@ import { z } from 'zod';
 import {
   BACKUP_ESTADOS,
   DIARIO_TIPOS,
+  EPOCA_TIPOS,
   HORTA_TIPOS,
   METODOS_REGA,
   OUTBOX_EVENT_TYPES,
   OUTBOX_STATUSES,
-  PLANTA_ESTADOS
+  PLANTA_ESTADOS,
+  PLANO_ADUBACAO_TIPOS
 } from './codes';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,6 +83,22 @@ export const eventoAdubacaoSchema = baseEntitySchema.extend({
   quantidade: nonNegativeNumberSchema,
   unidade: z.string().trim().min(1),
   metodo: nullableStringSchema,
+  notas: nullableStringSchema,
+  planoId: uuidSchema.nullable().optional()
+});
+
+export const planoAdubacaoSchema = baseEntitySchema.extend({
+  hortaId: uuidSchema,
+  canteiroId: uuidSchema.nullable(),
+  plantaInstanciaId: uuidSchema.nullable(),
+  tipo: z.enum(PLANO_ADUBACAO_TIPOS),
+  produto: z.string().trim().min(1),
+  dose: z.number().positive(),
+  unidade: z.string().trim().min(1),
+  intervalDays: z.number().int().positive(),
+  nextDueAt: isoDateTimeSchema,
+  lastAppliedAt: isoDateTimeSchema.nullable(),
+  ativo: z.boolean(),
   notas: nullableStringSchema
 });
 
@@ -135,7 +153,8 @@ export const wikiRevisaoSchema = baseEntitySchema.extend({
 export const cadernoPastaSchema = baseEntitySchema.extend({
   nome: z.string().trim().min(1),
   pastaPaiId: uuidSchema.nullable(),
-  ordem: z.number()
+  ordem: z.number(),
+  icone: z.string().trim().max(16).nullable().optional()
 });
 
 export const cadernoDocSchema = baseEntitySchema.extend({
@@ -190,6 +209,14 @@ export const backupLogSchema = baseEntitySchema.extend({
   erro: nullableStringSchema
 });
 
+export const rotationMuteSchema = baseEntitySchema.extend({
+  canteiroId: uuidSchema.nullable(),
+  wikiPlantaId: uuidSchema.nullable(),
+  epoca: z.enum(EPOCA_TIPOS).nullable(),
+  motivo: nullableStringSchema,
+  ate: isoDateTimeSchema.nullable()
+});
+
 export const appMetaSchema = z.object({
   key: z.string().trim().min(1),
   value: z.unknown(),
@@ -202,6 +229,7 @@ export const TABLE_SCHEMAS: Record<string, z.ZodType> = {
   plantas_instancias: plantaInstanciaSchema,
   eventos_rega: eventoRegaSchema,
   eventos_adubacao: eventoAdubacaoSchema,
+  planos_adubacao: planoAdubacaoSchema,
   diarios_campo: diarioCampoSchema,
   wiki_plantas: wikiPlantaSchema,
   wiki_revisoes: wikiRevisaoSchema,
@@ -211,5 +239,6 @@ export const TABLE_SCHEMAS: Record<string, z.ZodType> = {
   anexos_media: anexoMediaSchema,
   outbox: outboxItemSchema,
   backups_log: backupLogSchema,
+  rotation_mutes: rotationMuteSchema,
   meta: appMetaSchema
 };

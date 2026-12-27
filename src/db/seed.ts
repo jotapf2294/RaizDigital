@@ -5,6 +5,13 @@ import { nowIso } from '@/domain/time';
 import { WIKI_TEMPLATES } from '@/domain/wiki-templates';
 import type { Repositories } from '@/repositories';
 import type { RaizDigitalDatabase } from './database';
+import { seedIberianBatch1, seedIberianBatch2, seedIberianBatch3, seedIberianBatch4, seedIberianBatch5, type SeedIberiaResult } from './seed-iberia';
+import { seedOfficialGuides, type SeedGuidesResult } from './seed-official-guides';
+import { seedPracticalGuides, type SeedPracticalGuidesResult } from './seed-practical-guides';
+import { seedWikiId } from './seed-utils';
+import { withSeedLock } from './seed-lock';
+
+export { seedWikiId } from './seed-utils';
 
 export const SEED_MARKER = 'seed.phase2';
 export const SEED_WIKI_PACK_MARKER = 'seed.wiki.pack';
@@ -49,21 +56,6 @@ const seedWikiOptionsSchema = z.object({
   updateUnedited: z.boolean().default(false),
   force: z.boolean().default(false)
 });
-
-function hash12(value: string): string {
-  let first = 0x811c9dc5;
-  let second = 0x9e3779b9;
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    first = Math.imul(first ^ code, 0x01000193);
-    second = Math.imul(second ^ code, 0x85ebca6b);
-  }
-  return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`.slice(0, 12);
-}
-
-export function seedWikiId(slug: string): string {
-  return `0192b000-0000-7000-8000-${hash12(slug)}`;
-}
 
 export const SEED_WIKI_IDS = {
   tomate: seedWikiId('tomate'),
@@ -454,49 +446,64 @@ async function exists(repository: { findById: (id: string, options: { includeDel
   return Boolean(await repository.findById(id, { includeDeleted: true }));
 }
 
-export async function seedLocalData(db: RaizDigitalDatabase, repos: Repositories, { now = nowIso() } = {}): Promise<{ seeded: boolean; wiki: SeedWikiResult }> {
-  const wiki = await seedWikiPack(db, repos, { pack: 'inicial', now });
-  const marker = await db.meta.get(SEED_MARKER);
-  if (marker) return { seeded: false, wiki };
+export async function seedLocalData(db: RaizDigitalDatabase, repos: Repositories, { now = nowIso() } = {}): Promise<{ seeded: boolean; wiki: SeedWikiResult; iberia: SeedIberiaResult; guides: SeedGuidesResult; practicalGuides: SeedPracticalGuidesResult }> {
+  return withSeedLock(async () => {
+    const wiki = await seedWikiPack(db, repos, { pack: 'inicial', now });
+    const iberia1 = await seedIberianBatch1(db, repos, { now });
+    const iberia2 = await seedIberianBatch2(db, repos, { now });
+    const iberia3 = await seedIberianBatch3(db, repos, { now });
+    const iberia4 = await seedIberianBatch4(db, repos, { now });
+    const iberia5 = await seedIberianBatch5(db, repos, { now });
+    const iberia: SeedIberiaResult = {
+      created: iberia1.created + iberia2.created + iberia3.created + iberia4.created + iberia5.created,
+      updated: iberia1.updated + iberia2.updated + iberia3.updated + iberia4.updated + iberia5.updated,
+      skipped: iberia1.skipped + iberia2.skipped + iberia3.skipped + iberia4.skipped + iberia5.skipped,
+      total: iberia1.total + iberia2.total + iberia3.total + iberia4.total + iberia5.total
+    };
+    const guides = await seedOfficialGuides(db, repos, { now });
+    const practicalGuides = await seedPracticalGuides(db, repos, { now });
+    const marker = await db.meta.get(SEED_MARKER);
+    if (marker) return { seeded: false, wiki, iberia, guides, practicalGuides };
 
-  const daysBefore = (days: number) => new Date(Date.parse(now) - days * 86400000).toISOString();
-  const hortas: Horta[] = [
-    { ...withId(IDS.hortaPrincipal, now), createdAt: daysBefore(45), nome: 'Horta Principal', descricao: 'Canteiros exteriores e rotação de culturas.', localizacao: 'Quintal', areaM2: 24, tipo: 'horta' },
-    { ...withId(IDS.hortaEstufa, now), createdAt: daysBefore(20), nome: 'Estufa', descricao: 'Cultivo protegido e propagação.', localizacao: 'Estufa', areaM2: 9, tipo: 'estufa' },
-    { ...withId(IDS.hortaVaranda, now), nome: 'Varanda', descricao: 'Aromáticas e vasos pequenos.', localizacao: 'Varanda sul', areaM2: 4, tipo: 'varanda' }
-  ];
-  for (const horta of hortas) if (!(await exists(repos.hortas, horta.id))) await repos.hortas.create(horta);
+    const daysBefore = (days: number) => new Date(Date.parse(now) - days * 86400000).toISOString();
+    const hortas: Horta[] = [
+      { ...withId(IDS.hortaPrincipal, now), createdAt: daysBefore(45), nome: 'Horta Principal', descricao: 'Canteiros exteriores e rotação de culturas.', localizacao: 'Quintal', areaM2: 24, tipo: 'horta' },
+      { ...withId(IDS.hortaEstufa, now), createdAt: daysBefore(20), nome: 'Estufa', descricao: 'Cultivo protegido e propagação.', localizacao: 'Estufa', areaM2: 9, tipo: 'estufa' },
+      { ...withId(IDS.hortaVaranda, now), nome: 'Varanda', descricao: 'Aromáticas e vasos pequenos.', localizacao: 'Varanda sul', areaM2: 4, tipo: 'varanda' }
+    ];
+    for (const horta of hortas) if (!(await exists(repos.hortas, horta.id))) await repos.hortas.create(horta);
 
-  const canteiros: Canteiro[] = [
-    { ...withId(IDS.canteiroPrincipalNorte, now), hortaId: IDS.hortaPrincipal, nome: 'Canteiro Norte', codigo: 'HP-N', comprimentoM: 4, larguraM: 1.2, areaM2: 4.8, orientacao: 'Norte-Sul', tipoSolo: 'Franco-arenoso', notas: 'Boa exposição solar.' },
-    { ...withId(IDS.canteiroPrincipalSul, now), hortaId: IDS.hortaPrincipal, nome: 'Canteiro Sul', codigo: 'HP-S', comprimentoM: 3, larguraM: 1.2, areaM2: 3.6, orientacao: 'Norte-Sul', tipoSolo: 'Franco', notas: 'Mais húmido no inverno.' },
-    { ...withId(IDS.canteiroEstufa, now), hortaId: IDS.hortaEstufa, nome: 'Mesa interior', codigo: 'E-01', comprimentoM: 2, larguraM: 0.8, areaM2: 1.6, orientacao: 'Leste-Oeste', tipoSolo: 'Substrato leve', notas: 'Rega gota a gota.' },
-    { ...withId(IDS.canteiroVaranda, now), hortaId: IDS.hortaVaranda, nome: 'Vasos de aromáticas', codigo: 'V-01', comprimentoM: null, larguraM: null, areaM2: 1.2, orientacao: null, tipoSolo: 'Substrato orgânico', notas: 'Sombra à tarde.' }
-  ];
-  for (const canteiro of canteiros) if (!(await exists(repos.canteiros, canteiro.id))) await repos.canteiros.create(canteiro);
+    const canteiros: Canteiro[] = [
+      { ...withId(IDS.canteiroPrincipalNorte, now), hortaId: IDS.hortaPrincipal, nome: 'Canteiro Norte', codigo: 'HP-N', comprimentoM: 4, larguraM: 1.2, areaM2: 4.8, orientacao: 'Norte-Sul', tipoSolo: 'Franco-arenoso', notas: 'Boa exposição solar.' },
+      { ...withId(IDS.canteiroPrincipalSul, now), hortaId: IDS.hortaPrincipal, nome: 'Canteiro Sul', codigo: 'HP-S', comprimentoM: 3, larguraM: 1.2, areaM2: 3.6, orientacao: 'Norte-Sul', tipoSolo: 'Franco', notas: 'Mais húmido no inverno.' },
+      { ...withId(IDS.canteiroEstufa, now), hortaId: IDS.hortaEstufa, nome: 'Mesa interior', codigo: 'E-01', comprimentoM: 2, larguraM: 0.8, areaM2: 1.6, orientacao: 'Leste-Oeste', tipoSolo: 'Substrato leve', notas: 'Rega gota a gota.' },
+      { ...withId(IDS.canteiroVaranda, now), hortaId: IDS.hortaVaranda, nome: 'Vasos de aromáticas', codigo: 'V-01', comprimentoM: null, larguraM: null, areaM2: 1.2, orientacao: null, tipoSolo: 'Substrato orgânico', notas: 'Sombra à tarde.' }
+    ];
+    for (const canteiro of canteiros) if (!(await exists(repos.canteiros, canteiro.id))) await repos.canteiros.create(canteiro);
 
-  const plantas: PlantaInstancia[] = [
-    { ...withId(IDS.plantaTomate, now), canteiroId: IDS.canteiroPrincipalNorte, wikiPlantaId: SEED_WIKI_IDS.tomate, nomeComum: 'Tomate', nomeCientifico: 'Solanum lycopersicum', variedade: 'Cherry', dataSementeira: '2026-02-01', dataPlantacao: '2026-03-15', dataPrevistaColheita: '2026-07-01', estado: 'ativa', quantidade: 6, notas: 'Tutores colocados.' },
-    { ...withId(IDS.plantaAlface, now), canteiroId: IDS.canteiroEstufa, wikiPlantaId: SEED_WIKI_IDS.alface, nomeComum: 'Alface', nomeCientifico: 'Lactuca sativa', variedade: 'Romana', dataSementeira: '2026-03-01', dataPlantacao: '2026-04-01', dataPrevistaColheita: '2026-06-01', estado: 'ativa', quantidade: 8, notas: null },
-    { ...withId(IDS.plantaManjericao, now), canteiroId: IDS.canteiroVaranda, wikiPlantaId: SEED_WIKI_IDS.manjericao, nomeComum: 'Manjericão', nomeCientifico: 'Ocimum basilicum', variedade: 'Genovês', dataSementeira: '2026-04-10', dataPlantacao: '2026-05-01', dataPrevistaColheita: null, estado: 'ativa', quantidade: 2, notas: 'Vaso grande.' }
-  ];
-  for (const planta of plantas) if (!(await exists(repos.plantas, planta.id))) await repos.plantas.create(planta);
+    const plantas: PlantaInstancia[] = [
+      { ...withId(IDS.plantaTomate, now), canteiroId: IDS.canteiroPrincipalNorte, wikiPlantaId: SEED_WIKI_IDS.tomate, nomeComum: 'Tomate', nomeCientifico: 'Solanum lycopersicum', variedade: 'Cherry', dataSementeira: '2026-02-01', dataPlantacao: '2026-03-15', dataPrevistaColheita: '2026-07-01', estado: 'ativa', quantidade: 6, notas: 'Tutores colocados.' },
+      { ...withId(IDS.plantaAlface, now), canteiroId: IDS.canteiroEstufa, wikiPlantaId: SEED_WIKI_IDS.alface, nomeComum: 'Alface', nomeCientifico: 'Lactuca sativa', variedade: 'Romana', dataSementeira: '2026-03-01', dataPlantacao: '2026-04-01', dataPrevistaColheita: '2026-06-01', estado: 'ativa', quantidade: 8, notas: null },
+      { ...withId(IDS.plantaManjericao, now), canteiroId: IDS.canteiroVaranda, wikiPlantaId: SEED_WIKI_IDS.manjericao, nomeComum: 'Manjericão', nomeCientifico: 'Ocimum basilicum', variedade: 'Genovês', dataSementeira: '2026-04-10', dataPlantacao: '2026-05-01', dataPrevistaColheita: null, estado: 'ativa', quantidade: 2, notas: 'Vaso grande.' }
+    ];
+    for (const planta of plantas) if (!(await exists(repos.plantas, planta.id))) await repos.plantas.create(planta);
 
-  const regas: EventoRega[] = [
-    { ...withId(IDS.regaPrincipal, now), hortaId: IDS.hortaPrincipal, canteiroId: IDS.canteiroPrincipalNorte, plantaInstanciaId: null, dataEvento: daysBefore(4), litros: 12, metodo: 'regador', duracaoMin: 8, notas: 'Rega de demonstração.' },
-    { ...withId(IDS.regaEstufa, now), hortaId: IDS.hortaEstufa, canteiroId: IDS.canteiroEstufa, plantaInstanciaId: null, dataEvento: daysBefore(3), litros: 3.5, metodo: 'gota_a_gota', duracaoMin: 20, notas: null }
-  ];
-  for (const rega of regas) if (!(await exists(repos.eventosRega, rega.id))) await repos.eventosRega.create(rega);
+    const regas: EventoRega[] = [
+      { ...withId(IDS.regaPrincipal, now), hortaId: IDS.hortaPrincipal, canteiroId: IDS.canteiroPrincipalNorte, plantaInstanciaId: null, dataEvento: daysBefore(4), litros: 12, metodo: 'regador', duracaoMin: 8, notas: 'Rega de demonstração.' },
+      { ...withId(IDS.regaEstufa, now), hortaId: IDS.hortaEstufa, canteiroId: IDS.canteiroEstufa, plantaInstanciaId: null, dataEvento: daysBefore(3), litros: 3.5, metodo: 'gota_a_gota', duracaoMin: 20, notas: null }
+    ];
+    for (const rega of regas) if (!(await exists(repos.eventosRega, rega.id))) await repos.eventosRega.create(rega);
 
-  const pasta: CadernoPasta = { ...withId(IDS.pastaPlaneamento, now), nome: 'Planeamento', pastaPaiId: null, ordem: 1 };
-  if (!(await exists(repos.cadernoPastas, pasta.id))) await repos.cadernoPastas.create(pasta);
+    const pasta: CadernoPasta = { ...withId(IDS.pastaPlaneamento, now), nome: 'Planeamento', pastaPaiId: null, ordem: 1 };
+    if (!(await exists(repos.cadernoPastas, pasta.id))) await repos.cadernoPastas.create(pasta);
 
-  const docs: CadernoDoc[] = [
-    { ...withId(IDS.docRotacao, now), pastaId: IDS.pastaPlaneamento, titulo: 'Rotação de culturas', conteudoMd: 'Evitar repetir Solanaceae no mesmo canteiro durante três anos.\n\n- [ ] Confirmar família do último cultivo\n- [ ] Escolher cultura de outra família\n\n> [!NOTE]\n> Consultar [[Tomate]] antes de repetir Solanaceae.\n\n| Ano | Canteiro Norte | Canteiro Sul |\n| --- | --- | --- |\n| 2025 | Tomate | Alface |\n| 2026 | Feijão | Cenoura |\n\nLigação rápida: #HortaPrincipal', tags: ['rotação', 'solo'], favorito: true, fixado: true },
-    { ...withId(IDS.docRega, now), pastaId: IDS.pastaPlaneamento, titulo: 'Rega de verão', conteudoMd: 'Regar cedo de manhã. Verificar humidade antes de aumentar a dose.', tags: ['rega', 'verão'], favorito: false, fixado: false }
-  ];
-  for (const doc of docs) if (!(await exists(repos.cadernoDocs, doc.id))) await repos.cadernoDocs.saveWithRevision(doc, 'seed', 'Dados de demonstração');
+    const docs: CadernoDoc[] = [
+      { ...withId(IDS.docRotacao, now), pastaId: IDS.pastaPlaneamento, titulo: 'Rotação de culturas', conteudoMd: 'Evitar repetir Solanaceae no mesmo canteiro durante três anos.\n\n- [ ] Confirmar família do último cultivo\n- [ ] Escolher cultura de outra família\n\n> [!NOTE]\n> Consultar [[Tomate]] antes de repetir Solanaceae.\n\n| Ano | Canteiro Norte | Canteiro Sul |\n| --- | --- | --- |\n| 2025 | Tomate | Alface |\n| 2026 | Feijão | Cenoura |\n\nLigação rápida: #HortaPrincipal', tags: ['rotação', 'solo'], favorito: true, fixado: true },
+      { ...withId(IDS.docRega, now), pastaId: IDS.pastaPlaneamento, titulo: 'Rega de verão', conteudoMd: 'Regar cedo de manhã. Verificar humidade antes de aumentar a dose.', tags: ['rega', 'verão'], favorito: false, fixado: false }
+    ];
+    for (const doc of docs) if (!(await exists(repos.cadernoDocs, doc.id))) await repos.cadernoDocs.saveWithRevision(doc, 'seed', 'Dados de demonstração');
 
-  await db.meta.put({ key: SEED_MARKER, value: { version: 1, seededAt: now }, updatedAt: now });
-  return { seeded: true, wiki };
+    await db.meta.put({ key: SEED_MARKER, value: { version: 1, seededAt: now }, updatedAt: now });
+    return { seeded: true, wiki, iberia, guides, practicalGuides };
+  });
 }
