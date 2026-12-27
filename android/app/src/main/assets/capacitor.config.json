@@ -1,0 +1,11 @@
+{
+	"appId": "pt.raizdigital.app",
+	"appName": "Raiz Digital",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": false
+	}
+}
