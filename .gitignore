@@ -7,3 +7,28 @@ coverage/
 Thumbs.db
 .env
 .env.*
+
+# Android / Capacitor
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+
+# Chaves de assinatura (NUNCA commitar)
+*.keystore
+*.jks
+*.keystore.b64
+keystore.b64
+upload-key.keystore
+debug-keystore.keystore
+*.keys
+
+# Ficheiros temporários de build/release
+*.apk
+*.aab
+*.zip
+
+# IDE
+.idea/
+.vscode/
+*.iml
