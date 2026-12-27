@@ -2,8 +2,7 @@
 
 ## Preparação
 
-- [ ] `npm run build` passa.
-- [ ] `npm run verify:offline` passa.
+- [ ] `npm run verify:offline` passa (typecheck + build de produção + testes).
 - [ ] Servir `dist/` por HTTPS ou `localhost` (`npm run preview`).
 - [ ] Abrir a app uma vez com rede e esperar pelo aviso “App pronta para uso offline”.
 - [ ] Confirmar que o manifest e os ícones aparecem nas ferramentas do navegador.
