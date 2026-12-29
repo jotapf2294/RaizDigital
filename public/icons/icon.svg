@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Raiz Digital">
-  <rect width="512" height="512" rx="112" fill="#5865f2"/>
-  <path d="M256 410V212" fill="none" stroke="#f2f3f5" stroke-width="26" stroke-linecap="round"/>
-  <path d="M256 282c-94-5-149-60-138-154 94-8 150 46 138 154Z" fill="#23a55a"/>
-  <path d="M256 344c91-5 144-58 136-146-88-6-142 44-136 146Z" fill="#23a55a"/>
-</svg>
