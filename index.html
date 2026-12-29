@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Raiz Digital — Fórum Offline First</title>
+  <link rel="icon" href="logo-mark.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Banner / cabeçalho principal (com ações de backup e novo quadro) -->
+  <header class="banner">
+    <div class="banner-inner">
+      <div class="logo">
+        <img class="logo-img" src="logo-mark.png" alt="Raiz Digital" />
+        <span class="logo-texto">RAIZ<span class="logo-destaque">DIGITAL</span></span>
+      </div>
+      <div class="banner-subtitulo">Fórum pessoal — Projetos, ideias e notas, 100% offline</div>
+    </div>
+  </header>
+
+  <div class="contentor">
+    <!-- Linha de data (atualizada por JS) -->
+    <div class="barra-info">
+      <span id="dataHoraAtual">—</span>
+      <span class="barra-info-dir">💾 Guardado localmente no teu navegador</span>
+    </div>
+
+    <!-- Tabs de navegação + pesquisa/filtros -->
+    <nav class="nav">
+      <div class="tabs" role="tablist" aria-label="Navegação principal">
+        <button type="button" class="tab tab-ativa" data-tab="portal" role="tab">🌱 Portal</button>
+        <button type="button" class="tab" data-tab="forum" role="tab">🏠 Fórum</button>
+        <button type="button" class="tab" data-tab="tarefas" role="tab">✅ Tarefas</button>
+        <button type="button" class="tab" data-tab="backup" role="tab">⚙ Definições</button>
+      </div>
+      <div class="nav-inner">
+        <input type="search" id="inputPesquisa" placeholder="Pesquisar tópicos, conteúdos, respostas, tags…  ( / ou Ctrl+K )" />
+        <div class="filtros">
+          <button type="button" class="filtro filtro-ativo" data-filtro="todos">Todos</button>
+          <button type="button" class="filtro" data-filtro="fixados">Fixados</button>
+        </div>
+        <div class="select-categoria" hidden>
+          <label for="selectFiltroCategoria" class="visual-oculto">Filtrar por categoria</label>
+          <select id="selectFiltroCategoria"></select>
+        </div>
+        <div class="select-estado" hidden>
+          <label for="selectFiltroEstado" class="visual-oculto">Filtrar por estado</label>
+          <select id="selectFiltroEstado">
+            <option value="todos">Todos os estados</option>
+            <option value="aberto">Aberto</option>
+            <option value="em-progresso">Em progresso</option>
+            <option value="concluido">Concluído</option>
+            <option value="arquivado">Arquivado</option>
+          </select>
+        </div>
+      </div>
+    </nav>
+
+    <main class="main">
+      <!-- Vista: lista de quadros (categorias) estilo SMF -->
+      <!-- Vista: portal da horta (dashboard) -->
+      <section id="vistaPortal" class="vista vista-ativa">
+        <div class="portal-cabecalho">
+          <div>
+            <h2 class="vista-titulo portal-titulo">🌱 Portal da Horta</h2>
+            <p id="portalData" class="portal-data"></p>
+          </div>
+          <button type="button" class="btn btn-primary btn-nova-tarefa">+ Nova Tarefa</button>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-valor" id="statPortalHoje">0</span>
+            <span class="stat-label">Para hoje</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-valor" id="statPortalAtrasadas">0</span>
+            <span class="stat-label">Atrasadas</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-valor" id="statPortalRegas">0</span>
+            <span class="stat-label">Regas pendentes</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-valor" id="statPortalConcluidas">0</span>
+            <span class="stat-label">Concluídas esta semana</span>
+          </div>
+        </div>
+
+        <div class="portal-grelha">
+          <div class="portal-coluna">
+            <h3 class="portal-seccao-titulo">⏰ Para fazer (atrasadas e hoje)</h3>
+            <div class="painel topicos-painel">
+              <div id="listaPortalHoje" class="tarefas-lista"></div>
+            </div>
+            <h3 class="portal-seccao-titulo">📅 Próximos 7 dias</h3>
+            <div class="painel topicos-painel">
+              <div id="listaPortalProximas" class="tarefas-lista"></div>
+            </div>
+          </div>
+          <div class="portal-coluna">
+            <h3 class="portal-seccao-titulo">✅ Concluídas recentemente</h3>
+            <div class="painel topicos-painel">
+              <div id="listaPortalConcluidas" class="tarefas-lista"></div>
+            </div>
+            <h3 class="portal-seccao-titulo">💬 Atividade recente no fórum</h3>
+            <div class="painel topicos-painel">
+              <div id="listaPortalForum" class="portal-forum-lista"></div>
+            </div>
+            <button type="button" id="btnVerTodasTarefas" class="btn btn-outline portal-ver-todas">Ver todas as tarefas →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Vista: tarefas / regas (gestão completa) -->
+      <section id="vistaTarefas" class="vista" hidden>
+        <div class="vista-cabecalho">
+          <div class="topicos-titulo-grupo">
+            <h2 class="vista-titulo">✅ Tarefas</h2>
+            <span id="contadorTarefas" class="contador-respostas">0</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-pequeno btn-nova-tarefa">+ Nova Tarefa</button>
+        </div>
+        <div class="filtros tarefas-filtros">
+          <button type="button" class="filtro filtro-tarefa filtro-ativo" data-filtrotarefa="todas">Todas</button>
+          <button type="button" class="filtro filtro-tarefa" data-filtrotarefa="hoje">Hoje</button>
+          <button type="button" class="filtro filtro-tarefa" data-filtrotarefa="atrasadas">Atrasadas</button>
+          <button type="button" class="filtro filtro-tarefa" data-filtrotarefa="proximas">Próximos 7 dias</button>
+          <button type="button" class="filtro filtro-tarefa" data-filtrotarefa="concluidas">Concluídas</button>
+        </div>
+        <div class="painel topicos-painel">
+          <div id="listaTarefasPagina" class="tarefas-lista"></div>
+        </div>
+      </section>
+
+      <section id="vistaCategorias" class="vista">
+        <div class="seccao-quadros">
+          <div class="seccao-cabecalho">
+            <button type="button" id="btnColapsarQuadros" class="btn-colapsar" aria-expanded="true" title="Colapsar / expandir quadros">–</button>
+            <span class="seccao-titulo">Categorias</span>
+            <span class="seccao-contador" id="contadorQuadros"></span>
+            <button type="button" id="btnNovaCategoria" class="btn btn-primary btn-pequeno">+ Nova categoria</button>
+          </div>
+          <div id="corpoQuadros">
+            <div class="quadros-colunas" aria-hidden="true">
+              <span></span><span></span>
+              <span class="quadros-col-estatisticas">Mensagens / Tópicos</span>
+              <span class="quadros-col-ultima">Última mensagem</span>
+            </div>
+            <div id="listaCategorias" class="quadros-lista"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Vista: lista de tópicos de uma categoria -->
+      <section id="vistaTopicos" class="vista" hidden>
+        <div class="vista-cabecalho">
+          <div class="topicos-titulo-grupo">
+            <button type="button" id="btnVoltarCategorias" class="btn btn-outline btn-pequeno">← Voltar</button>
+            <h2 id="tituloCategoria" class="vista-titulo">Tópicos</h2>
+            <span id="contadorTopicos" class="contador-respostas"></span>
+          </div>
+          <button type="button" id="btnNovoTopico" class="btn btn-primary btn-pequeno">+ Novo Tópico</button>
+        </div>
+        <div class="topicos-painel painel">
+          <div id="listaTopicos" class="topicos-lista"></div>
+        </div>
+      </section>
+
+      <!-- Vista: tópico individual com respostas (posts estilo SMF) -->
+      <section id="vistaTopico" class="vista" hidden>
+        <div class="topico-topo painel">
+          <div class="topico-topo-info">
+            <h2 id="tituloTopico" class="vista-titulo">Tópico</h2>
+            <div id="metaTopico" class="topico-meta"></div>
+            <div id="tagsTopico" class="topico-tags"></div>
+          </div>
+          <div class="topico-acoes">
+            <button type="button" id="btnVoltarTopicos" class="btn btn-outline btn-pequeno">← Voltar</button>
+            <button type="button" id="btnEditarTopico" class="btn btn-outline btn-pequeno">✎ Editar</button>
+            <button type="button" id="btnApagarTopico" class="btn btn-danger btn-pequeno">🗑 Apagar</button>
+            <button type="button" id="btnResponder" class="btn btn-primary btn-pequeno">+ Responder</button>
+          </div>
+        </div>
+        <div id="conteudoTopico"></div>
+        <h3 id="tituloRespostas" class="respostas-titulo">Respostas</h3>
+        <div id="listaRespostas" class="respostas-lista"></div>
+      </section>
+
+      <!-- Vista: resultados da pesquisa global -->
+      <section id="vistaPesquisa" class="vista" hidden>
+        <div class="vista-cabecalho">
+          <div class="topicos-titulo-grupo">
+            <button type="button" id="btnVoltarPesquisa" class="btn btn-outline btn-pequeno">← Voltar</button>
+            <h2 class="vista-titulo">Resultados da pesquisa</h2>
+            <span id="contadorResultados" class="contador-respostas">0</span>
+          </div>
+        </div>
+        <div class="topicos-painel painel">
+          <div id="listaResultados" class="topicos-lista"></div>
+        </div>
+      </section>
+
+      <!-- Vista: definições, estatísticas e backup -->
+      <section id="vistaBackup" class="vista" hidden>
+        <div class="vista-cabecalho">
+          <h2 class="vista-titulo">Definições &amp; Backup</h2>
+          <button type="button" id="btnVoltarDefinicoes" class="btn btn-outline btn-pequeno">← Voltar</button>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-valor" id="statCategorias">0</span>
+            <span class="stat-label">Categorias</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-valor" id="statTopicos">0</span>
+            <span class="stat-label">Tópicos</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-valor" id="statRespostas">0</span>
+            <span class="stat-label">Respostas</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-valor" id="statTarefas">0</span>
+            <span class="stat-label">Tarefas</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-valor" id="statEspaco">0 B</span>
+            <span class="stat-label">Espaço aproximado</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Último backup</h3>
+          <p id="textoUltimoBackup" style="color:var(--cor-texto-secundario); margin-bottom:var(--espacamento-m);">Aguardando primeiro export…</p>
+          <div id="lembreteBackup" class="backup-reminder" hidden>
+            <span class="icone" aria-hidden="true">⏰</span>
+            <div class="texto">
+              Faz <strong>mais de 7 dias</strong> desde o último export JSON. Recomendamos criar uma cópia de segurança dos teus dados.
+            </div>
+          </div>
+          <div class="backup-botoes">
+            <button type="button" id="btnExportBackup" class="btn btn-primary">Exportar tudo para JSON</button>
+            <button type="button" id="btnImportBackup" class="btn btn-outline">Importar JSON</button>
+          </div>
+          <input type="file" id="fileImportBackup" accept=".json" hidden />
+          <div id="resultadoBackup" class="resultado"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="nav-inferior" id="navInferior">
+    <button type="button" class="nav-item nav-item-ativo" data-vista="portal">🌱 Portal</button>
+    <button type="button" class="nav-item" data-vista="tarefas">✅ Tarefas</button>
+    <button type="button" class="nav-item" data-vista="backup">⚙ Definições</button>
+  </footer>
+
+  <!-- Modal genérico para criar/editar -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-fundo" id="modalFundo"></div>
+    <div class="modal-conteudo" id="modalConteudo">
+      <button type="button" id="btnFecharModal" class="btn-fechar-modal">×</button>
+      <h3 id="modalTitulo" class="modal-titulo">Título</h3>
+      <form id="formModal" novalidate>
+        <div id="infoTopicoModal" class="info-topico-modal" hidden></div>
+
+        <div class="topico-form-grid" id="gradeTopicoForm">
+          <div class="coluna-principal">
+            <div class="modal-campo">
+              <label for="campoNome" id="labelNome">Nome / Título</label>
+              <input type="text" id="campoNome" maxlength="200" />
+            </div>
+            <div class="modal-campo">
+              <label for="campoDescricao" id="labelDescricao">Descrição / Conteúdo</label>
+              <div class="markdown-toolbar" id="barraMarkdown" aria-label="Formatação Markdown">
+                <button type="button" class="md-btn" data-md="negrito" title="Negrito"><strong>N</strong></button>
+                <button type="button" class="md-btn" data-md="italico" title="Itálico"><em>I</em></button>
+                <button type="button" class="md-btn" data-md="codigo" title="Código inline">&lt;/&gt;</button>
+                <button type="button" class="md-btn" data-md="bloco" title="Bloco de código">```</button>
+                <button type="button" class="md-btn" data-md="link" title="Link">🔗</button>
+                <button type="button" class="md-btn" data-md="lista" title="Lista">• ≡</button>
+                <button type="button" class="md-btn md-preview-btn" id="btnPreviewMd" title="Pré-visualizar Markdown" aria-pressed="false">👁 Pré-visualizar</button>
+              </div>
+              <textarea id="campoDescricao" rows="6"></textarea>
+              <small class="ajuda">Markdown: **negrito**, *itálico*, `código`, ``` bloco de código ```, [link](url), - lista</small>
+              <div id="previewMd" class="preview-md" hidden></div>
+              <div id="autoSaveIndicator" class="auto-save" hidden>💾 Guardando rascunho…</div>
+              <div id="autoSaveStatus" class="auto-save-status" hidden>Rascunho guardado</div>
+            </div>
+          </div>
+
+          <aside class="coluna-lateral" id="sidebarTopico">
+            <div class="modal-campo">
+              <label for="campoCategoriaTopico">Quadro</label>
+              <select id="campoCategoriaTopico"></select>
+            </div>
+            <div class="modal-campo" id="campoEstadoContainer">
+              <label for="campoEstado">Estado do tópico</label>
+              <select id="campoEstado">
+                <option value="aberto">Aberto</option>
+                <option value="em-progresso">Em progresso</option>
+                <option value="concluido">Concluído</option>
+                <option value="arquivado">Arquivado</option>
+              </select>
+            </div>
+            <div class="modal-campo">
+              <label for="campoPrioridade">Prioridade</label>
+              <select id="campoPrioridade">
+                <option value="normal">Normal</option>
+                <option value="alta">🔺 Alta</option>
+                <option value="baixa">🔻 Baixa</option>
+              </select>
+            </div>
+            <div class="modal-campo">
+              <label for="campoTags">Tags (opcional, separadas por vírgula)</label>
+              <input type="text" id="campoTags" placeholder="ideia, projeto, urgente" />
+              <div class="tags-sugestoes" id="tagsSugestoes" aria-label="Tags existentes"></div>
+            </div>
+            <div class="modal-opcoes">
+              <label class="checkbox">
+                <input type="checkbox" id="campoSticky" /> Fixar tópico (sticky)
+              </label>
+            </div>
+          </aside>
+        </div>
+
+        <div class="modal-campo">
+          <label for="campoEmoji">Ícone / Emoji (opcional)</label>
+          <div class="emoji-linha">
+            <span id="previewEmoji" class="emoji-preview" aria-hidden="true">💬</span>
+            <input type="text" id="campoEmoji" placeholder="📁" autocomplete="off" />
+          </div>
+          <div class="emoji-rapido" id="emojiRapido" aria-label="Escolher ícone rápido"></div>
+          <small class="ajuda">Toca num ícone acima ou escreve/cola um emoji — guarda só o primeiro.</small>
+        </div>
+
+        <input type="hidden" id="campoId" />
+        <input type="hidden" id="campoTipo" />
+        <div class="modal-botoes">
+          <div class="modal-botoes-esquerda">
+            <button type="button" id="btnApagarNoModal" class="btn btn-danger btn-pequeno" hidden>🗑 Apagar</button>
+            <button type="button" id="btnDuplicarNoModal" class="btn btn-outline btn-pequeno" hidden>⧉ Duplicar</button>
+          </div>
+          <div class="modal-botoes-direita">
+            <button type="button" id="btnCancelarModal" class="btn btn-outline">Cancelar</button>
+            <button type="submit" id="btnSalvarModal" class="btn btn-primary">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de criar/editar tarefa -->
+  <div id="modalTarefa" class="modal" hidden>
+    <div class="modal-fundo" id="modalFundoTarefa"></div>
+    <div class="modal-conteudo modal-tarefa-conteudo" id="modalConteudoTarefa">
+      <button type="button" id="btnFecharModalTarefa" class="btn-fechar-modal">×</button>
+      <h3 id="tituloModalTarefa" class="modal-titulo">Nova Tarefa</h3>
+      <form id="formTarefa">
+        <div class="modal-campo">
+          <label for="tarefaTitulo">O que há para fazer?</label>
+          <input type="text" id="tarefaTitulo" maxlength="200" placeholder="Ex.: Regar os tomates" />
+        </div>
+        <div class="tarefa-form-grid">
+          <div class="modal-campo">
+            <label for="tarefaTipo">Tipo</label>
+            <select id="tarefaTipo">
+              <option value="rega">💧 Rega</option>
+              <option value="sementeira">🌱 Sementeira</option>
+              <option value="transplante">🌿 Transplante</option>
+              <option value="adubacao">🧪 Adubação</option>
+              <option value="poda">✂️ Poda</option>
+              <option value="colheita">🧺 Colheita</option>
+              <option value="outra">📌 Outra</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="tarefaPrioridade">Prioridade</label>
+            <select id="tarefaPrioridade">
+              <option value="normal">Normal</option>
+              <option value="alta">🔺 Alta</option>
+              <option value="baixa">🔻 Baixa</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="tarefaTopico">Tópico / Cultivo (opcional)</label>
+            <select id="tarefaTopico"></select>
+            <small class="ajuda">Associa a tarefa a um tópico de cultivo já criado no fórum.</small>
+          </div>
+          <div class="modal-campo">
+            <label for="tarefaFrequencia">Repetir</label>
+            <select id="tarefaFrequencia">
+              <option value="nenhuma">Não repete</option>
+              <option value="diaria">Diária</option>
+              <option value="semanal">Semanal</option>
+              <option value="mensal">Mensal</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="tarefaData">Data</label>
+            <input type="date" id="tarefaData" />
+          </div>
+          <div class="modal-campo">
+            <label for="tarefaHora">Hora (opcional)</label>
+            <input type="time" id="tarefaHora" />
+          </div>
+        </div>
+        <div class="modal-campo">
+          <label for="tarefaDescricao">Notas (opcional)</label>
+          <textarea id="tarefaDescricao" rows="3" placeholder="Detalhes, quantidades, zona da horta…"></textarea>
+        </div>
+        <input type="hidden" id="tarefaId" />
+        <div class="modal-botoes">
+          <div class="modal-botoes-esquerda">
+            <button type="button" id="btnApagarTarefaModal" class="btn btn-danger btn-pequeno" hidden>🗑 Apagar</button>
+          </div>
+          <div class="modal-botoes-direita">
+            <button type="button" id="btnCancelarTarefa" class="btn btn-outline">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de confirmação de eliminação -->
+  <div id="modalConfirmar" class="modal" hidden>
+    <div class="modal-fundo" id="modalFundoConfirmar"></div>
+    <div class="modal-conteudo modal-pequeno" id="modalConteudoConfirmar">
+      <h3 id="confirmarTitulo" class="modal-titulo">Tem a certeza?</h3>
+      <p id="confirmarMensagem" class="modal-mensagem"></p>
+      <div class="modal-botoes">
+        <button type="button" id="btnCancelarConfirmar" class="btn btn-outline">Cancelar</button>
+        <button type="button" id="btnConfirmarEliminar" class="btn btn-danger">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
