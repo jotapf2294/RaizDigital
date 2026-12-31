@@ -2,9 +2,17 @@
 <html lang="pt-PT">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Raiz Digital — fórum pessoal e portal de horta, 100% offline e instalável." />
+  <meta name="theme-color" content="#0d2f3e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Raiz Digital" />
   <title>Raiz Digital — Fórum Offline First</title>
   <link rel="icon" href="logo-mark.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -20,18 +28,13 @@
   </header>
 
   <div class="contentor">
-    <!-- Linha de data (atualizada por JS) -->
-    <div class="barra-info">
-      <span id="dataHoraAtual">—</span>
-      <span class="barra-info-dir">💾 Guardado localmente no teu navegador</span>
-    </div>
-
     <!-- Tabs de navegação + pesquisa/filtros -->
     <nav class="nav">
       <div class="tabs" role="tablist" aria-label="Navegação principal">
         <button type="button" class="tab tab-ativa" data-tab="portal" role="tab">🌱 Portal</button>
         <button type="button" class="tab" data-tab="forum" role="tab">🏠 Fórum</button>
         <button type="button" class="tab" data-tab="tarefas" role="tab">✅ Tarefas</button>
+        <button type="button" class="tab" data-tab="wiki" role="tab">📖 Wiki</button>
         <button type="button" class="tab" data-tab="backup" role="tab">⚙ Definições</button>
       </div>
       <div class="nav-inner">
@@ -66,7 +69,10 @@
             <h2 class="vista-titulo portal-titulo">🌱 Portal da Horta</h2>
             <p id="portalData" class="portal-data"></p>
           </div>
-          <button type="button" class="btn btn-primary btn-nova-tarefa">+ Nova Tarefa</button>
+          <div class="portal-acoes">
+            <button type="button" id="btnInstalarApp" class="btn btn-outline btn-pequeno" hidden>📲 Instalar app</button>
+            <button type="button" class="btn btn-primary btn-pequeno btn-nova-tarefa">+ Nova Tarefa</button>
+          </div>
         </div>
 
         <div class="stats-grid">
@@ -88,6 +94,40 @@
           </div>
         </div>
 
+        <div class="painel lunar-painel">
+          <div class="lunar-resumo">
+            <div id="luaSvg" class="lua-visual" aria-hidden="true"></div>
+            <div class="lua-info">
+              <h3 id="luaFaseNome" class="lua-fase-nome">—</h3>
+              <p id="luaDetalhes" class="lua-detalhes"></p>
+              <div class="lua-barra" role="img" aria-label="Percentagem de iluminação da lua">
+                <div id="luaBarraFill" class="lua-barra-fill"></div>
+              </div>
+              <p id="luaIluminacao" class="lua-iluminacao"></p>
+              <ul id="luaProximas" class="lua-proximas"></ul>
+              <p id="luaDica" class="lua-dica"></p>
+            </div>
+          </div>
+
+          <div class="calendario-wrap">
+            <div class="calendario-cabecalho">
+              <button type="button" id="btnMesAnterior" class="btn btn-outline btn-pequeno" aria-label="Mês anterior">‹</button>
+              <h4 id="calendarioTitulo" class="calendario-titulo">—</h4>
+              <button type="button" id="btnMesSeguinte" class="btn btn-outline btn-pequeno" aria-label="Mês seguinte">›</button>
+            </div>
+            <div class="calendario-semana" aria-hidden="true">
+              <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
+            </div>
+            <div id="calendarioDias" class="calendario-dias"></div>
+            <p class="calendario-legenda">Toca num dia para criar uma tarefa nessa data; o ponto indica tarefas agendadas.</p>
+          </div>
+
+          <div class="lunar-fases-coluna">
+            <h4 class="calendario-titulo lunar-fases-titulo">Fases do mês</h4>
+            <ul id="luaFasesMes" class="lua-proximas lua-fases-mes"></ul>
+          </div>
+        </div>
+
         <div class="portal-grelha">
           <div class="portal-coluna">
             <h3 class="portal-seccao-titulo">⏰ Para fazer (atrasadas e hoje)</h3>
@@ -104,9 +144,13 @@
             <div class="painel topicos-painel">
               <div id="listaPortalConcluidas" class="tarefas-lista"></div>
             </div>
-            <h3 class="portal-seccao-titulo">💬 Atividade recente no fórum</h3>
+            <h3 class="portal-seccao-titulo">💬 Tópicos recentes</h3>
             <div class="painel topicos-painel">
               <div id="listaPortalForum" class="portal-forum-lista"></div>
+            </div>
+            <h3 class="portal-seccao-titulo">↩️ Respostas recentes</h3>
+            <div class="painel topicos-painel">
+              <div id="listaPortalRespostas" class="portal-forum-lista"></div>
             </div>
             <button type="button" id="btnVerTodasTarefas" class="btn btn-outline portal-ver-todas">Ver todas as tarefas →</button>
           </div>
@@ -132,6 +176,57 @@
         <div class="painel topicos-painel">
           <div id="listaTarefasPagina" class="tarefas-lista"></div>
         </div>
+      </section>
+
+      <!-- Vista: Wiki de plantas -->
+      <section id="vistaWiki" class="vista" hidden>
+        <div class="vista-cabecalho">
+          <div class="topicos-titulo-grupo">
+            <h2 class="vista-titulo">📖 Wiki de Plantas</h2>
+            <span id="contadorWiki" class="contador-respostas">0</span>
+          </div>
+          <button type="button" id="btnNovaPlanta" class="btn btn-primary btn-pequeno">+ Nova Planta</button>
+        </div>
+
+        <div class="wiki-ferramentas">
+          <input type="search" id="pesquisaWiki" placeholder="Pesquisar planta, nome científico, dica…" aria-label="Pesquisar plantas" />
+          <select id="filtroWikiCategoria" aria-label="Filtrar por categoria">
+            <option value="todas">Todas as categorias</option>
+            <option value="Fruto">Frutos</option>
+            <option value="Folha">Folhas</option>
+            <option value="Raiz">Raízes</option>
+            <option value="Leguminosa">Leguminosas</option>
+            <option value="Fruta">Fruta</option>
+            <option value="Aromática">Aromáticas</option>
+            <option value="Flor">Flores</option>
+          </select>
+          <select id="filtroWikiAgua" aria-label="Filtrar por necessidade de água">
+            <option value="todas">Toda a água</option>
+            <option value="Baixa">Água baixa</option>
+            <option value="Moderada">Água moderada</option>
+            <option value="Alta">Água alta</option>
+          </select>
+          <select id="filtroWikiDificuldade" aria-label="Filtrar por dificuldade">
+            <option value="todas">Toda a dificuldade</option>
+            <option value="Fácil">Fácil</option>
+            <option value="Média">Média</option>
+            <option value="Difícil">Difícil</option>
+          </select>
+          <select id="filtroWikiOrdem" aria-label="Ordenar plantas">
+            <option value="nome">Ordenar: nome</option>
+            <option value="cicloAsc">Ciclo mais curto</option>
+            <option value="cicloDesc">Ciclo mais longo</option>
+          </select>
+        </div>
+
+        <div id="listaWiki" class="wiki-grelha"></div>
+
+        <nav class="wiki-paginacao" aria-label="Páginas da Wiki">
+          <button type="button" id="btnPaginaAnterior" class="btn btn-outline btn-pequeno">← Anterior</button>
+          <div id="numerosPaginas" class="wiki-paginas"></div>
+          <span id="infoPaginasWiki" class="wiki-paginas-info"></span>
+          <button type="button" id="btnPaginaSeguinte" class="btn btn-outline btn-pequeno">Seguinte →</button>
+        </nav>
       </section>
 
       <section id="vistaCategorias" class="vista">
@@ -227,6 +322,10 @@
             <span class="stat-label">Tarefas</span>
           </div>
           <div class="stat-card">
+            <span class="stat-valor" id="statPlantas">0</span>
+            <span class="stat-label">Plantas na Wiki</span>
+          </div>
+          <div class="stat-card">
             <span class="stat-valor" id="statEspaco">0 B</span>
             <span class="stat-label">Espaço aproximado</span>
           </div>
@@ -255,6 +354,7 @@
   <footer class="nav-inferior" id="navInferior">
     <button type="button" class="nav-item nav-item-ativo" data-vista="portal">🌱 Portal</button>
     <button type="button" class="nav-item" data-vista="tarefas">✅ Tarefas</button>
+    <button type="button" class="nav-item" data-vista="wiki">📖 Wiki</button>
     <button type="button" class="nav-item" data-vista="backup">⚙ Definições</button>
   </footer>
 
@@ -426,6 +526,166 @@
     </div>
   </div>
 
+  <!-- Modal: ficha detalhada de uma planta da Wiki -->
+  <div id="modalPlantaDetalhe" class="modal" hidden>
+    <div class="modal-fundo" id="modalFundoPlantaDetalhe"></div>
+    <div class="modal-conteudo">
+      <button type="button" id="btnFecharDetalhePlanta" class="btn-fechar-modal" aria-label="Fechar">×</button>
+      <div class="wiki-detalhe-cab">
+        <span id="detalheIcone" class="wiki-detalhe-icone" aria-hidden="true">🌱</span>
+        <div>
+          <h3 id="detalheNome" class="modal-titulo wiki-detalhe-nome">Planta</h3>
+          <p id="detalheCientifico" class="wiki-cientifico wiki-detalhe-cientifico"></p>
+        </div>
+      </div>
+      <div id="detalheBadges" class="wiki-badges wiki-detalhe-badges"></div>
+      <dl id="detalheGrid" class="wiki-detalhe-grid"></dl>
+      <p id="detalheDica" class="wiki-dica-detalhe"></p>
+      <div id="detalheCompanheiras" class="wiki-companheiras" hidden></div>
+      <p id="detalheProblemas" class="wiki-problemas" hidden></p>
+      <div class="modal-botoes">
+        <div class="modal-botoes-esquerda">
+          <button type="button" id="btnApagarPlantaDetalhe" class="btn btn-danger btn-pequeno">🗑 Apagar</button>
+          <button type="button" id="btnDuplicarPlantaDetalhe" class="btn btn-outline btn-pequeno">⧉ Duplicar</button>
+          <button type="button" id="btnAbrirTopicoPlanta" class="btn btn-outline btn-pequeno" hidden>📝 Abrir tópico do cultivo</button>
+        </div>
+        <div class="modal-botoes-direita">
+          <button type="button" id="btnEditarPlantaDetalhe" class="btn btn-outline">✎ Editar</button>
+          <button type="button" id="btnFecharDetalhePlanta2" class="btn btn-primary">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: criar/editar planta da Wiki -->
+  <div id="modalPlantaForm" class="modal" hidden>
+    <div class="modal-fundo" id="modalFundoPlantaForm"></div>
+    <div class="modal-conteudo modal-largo">
+      <button type="button" id="btnFecharModalPlanta" class="btn-fechar-modal" aria-label="Fechar">×</button>
+      <h3 id="tituloModalPlanta" class="modal-titulo">Nova Planta</h3>
+      <form id="formPlanta">
+        <div class="tarefa-form-grid">
+          <div class="modal-campo">
+            <label for="plantaNome">Nome da planta *</label>
+            <input type="text" id="plantaNome" maxlength="120" placeholder="Ex.: Tomate" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaCientifico">Nome científico</label>
+            <input type="text" id="plantaCientifico" maxlength="120" placeholder="Ex.: Solanum lycopersicum" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaCategoria">Categoria</label>
+            <select id="plantaCategoria">
+              <option value="Fruto">Fruto</option>
+              <option value="Folha">Folha</option>
+              <option value="Raiz">Raiz</option>
+              <option value="Leguminosa">Leguminosa</option>
+              <option value="Fruta">Fruta</option>
+              <option value="Aromática">Aromática</option>
+              <option value="Flor">Flor</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="plantaIcone">Ícone / Emoji</label>
+            <div class="emoji-linha">
+              <span id="previewIconePlanta" class="emoji-preview" aria-hidden="true">🌱</span>
+              <input type="text" id="plantaIcone" placeholder="🍅" autocomplete="off" />
+            </div>
+          </div>
+          <div class="modal-campo">
+            <label for="plantaEpoca">Época de sementeira</label>
+            <input type="text" id="plantaEpoca" placeholder="Ex.: mar–mai (direta)" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaCiclo">Ciclo (dias; 0 = perene)</label>
+            <input type="number" id="plantaCiclo" min="0" max="2000" step="1" placeholder="60" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaEspacamento">Espaçamento</label>
+            <input type="text" id="plantaEspacamento" placeholder="Ex.: 40 cm" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaProfundidade">Profundidade de sementeira</label>
+            <input type="text" id="plantaProfundidade" placeholder="Ex.: 1 cm" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaSol">Sol</label>
+            <select id="plantaSol">
+              <option value="Sol pleno">Sol pleno</option>
+              <option value="Sol / meia-sombra">Sol / meia-sombra</option>
+              <option value="Meia-sombra">Meia-sombra</option>
+              <option value="Sombra">Sombra</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="plantaAgua">Água</label>
+            <select id="plantaAgua">
+              <option value="Baixa">Baixa</option>
+              <option value="Moderada">Moderada</option>
+              <option value="Alta">Alta</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="plantaDificuldade">Dificuldade</label>
+            <select id="plantaDificuldade">
+              <option value="Fácil">Fácil</option>
+              <option value="Média">Média</option>
+              <option value="Difícil">Difícil</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="plantaTopico">Tópico / Cultivo associado (opcional)</label>
+            <select id="plantaTopico"></select>
+          </div>
+          <div class="modal-campo">
+            <label for="plantaFamilia">Família botânica</label>
+            <input type="text" id="plantaFamilia" placeholder="Ex.: Solanaceae" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaCicloTipo">Tipo de ciclo</label>
+            <select id="plantaCicloTipo">
+              <option value="Anual">Anual</option>
+              <option value="Bianual">Bianual</option>
+              <option value="Perene">Perene</option>
+            </select>
+          </div>
+          <div class="modal-campo">
+            <label for="plantaGerminacao">Germinação</label>
+            <input type="text" id="plantaGerminacao" placeholder="Ex.: 7–14 dias a 20–25°C" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaColheita">Época de colheita</label>
+            <input type="text" id="plantaColheita" placeholder="Ex.: jun–out" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaAmigas">Plantas amigas (consorciação)</label>
+            <input type="text" id="plantaAmigas" placeholder="Ex.: Tomate, manjericão" />
+          </div>
+          <div class="modal-campo">
+            <label for="plantaInimigas">Plantas a evitar</label>
+            <input type="text" id="plantaInimigas" placeholder="Ex.: Ervilha, feijão" />
+          </div>
+        </div>
+        <div class="modal-campo">
+          <label for="plantaProblemas">Pragas / doenças a vigiar</label>
+          <textarea id="plantaProblemas" rows="2" placeholder="Ex.: Pulgões em tempo seco; oídio com humidade…"></textarea>
+        </div>
+        <div class="modal-campo">
+          <label for="plantaDicas">Dicas de cultivo</label>
+          <textarea id="plantaDicas" rows="3" placeholder="O que aprendeste sobre esta planta…"></textarea>
+        </div>
+        <input type="hidden" id="plantaId" />
+        <div class="modal-botoes">
+          <span></span>
+          <div class="modal-botoes-direita">
+            <button type="button" id="btnCancelarPlanta" class="btn btn-outline">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal de confirmação de eliminação -->
   <div id="modalConfirmar" class="modal" hidden>
     <div class="modal-fundo" id="modalFundoConfirmar"></div>
@@ -440,5 +700,14 @@
   </div>
 
   <script src="app.js"></script>
+  <script>
+    // Regista o Service Worker só quando servido por http(s)/localhost
+    // (em file:// a app continua a funcionar como antes, sem instalar).
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>

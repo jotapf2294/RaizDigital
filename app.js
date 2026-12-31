@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 
 const DB_NAME = "forumPessoalDB";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const STORE_CATEGORIAS = "categorias";
 const STORE_TOPICOS = "topicos";
@@ -18,6 +18,7 @@ const STORE_RESPOSTAS = "respostas";
 const STORE_RASCUNHOS = "rascunhos";
 const STORE_META = "meta";
 const STORE_TAREFAS = "tarefas";
+const STORE_PLANTAS = "plantas";
 
 const TIPOS_TAREFA = [
   { valor: "rega", label: "Rega", icone: "💧" },
@@ -47,68 +48,128 @@ const ESTADOS_TOPICO = [
 // 2. WRAPPER NATIVO DO INDEXEDDB (Promises, sem bibliotecas externas)
 // ---------------------------------------------------------------------------
 
+/* Cria todas as stores/índices em falta (usado em upgrades e reparações). */
+function criarStoresEmFalta(db) {
+  if (!db.objectStoreNames.contains(STORE_CATEGORIAS)) {
+    const storeCategorias = db.createObjectStore(STORE_CATEGORIAS, {
+      keyPath: "id",
+      autoIncrement: true,
+    });
+    storeCategorias.createIndex("nome", "nome", { unique: false });
+    storeCategorias.createIndex("ordem", "ordem", { unique: false });
+  }
+
+  if (!db.objectStoreNames.contains(STORE_TOPICOS)) {
+    const storeTopicos = db.createObjectStore(STORE_TOPICOS, {
+      keyPath: "id",
+      autoIncrement: true,
+    });
+    storeTopicos.createIndex("categoriaId", "categoriaId", { unique: false });
+    storeTopicos.createIndex("sticky", "sticky", { unique: false });
+    storeTopicos.createIndex("criadoEm", "criadoEm", { unique: false });
+  }
+
+  if (!db.objectStoreNames.contains(STORE_RESPOSTAS)) {
+    const storeRespostas = db.createObjectStore(STORE_RESPOSTAS, {
+      keyPath: "id",
+      autoIncrement: true,
+    });
+    storeRespostas.createIndex("topicoId", "topicoId", { unique: false });
+    storeRespostas.createIndex("criadoEm", "criadoEm", { unique: false });
+  }
+
+  if (!db.objectStoreNames.contains(STORE_RASCUNHOS)) {
+    const storeRascunhos = db.createObjectStore(STORE_RASCUNHOS, {
+      keyPath: "id",
+      autoIncrement: true,
+    });
+    storeRascunhos.createIndex("chave", "chave", { unique: false });
+  }
+
+  if (!db.objectStoreNames.contains(STORE_META)) {
+    db.createObjectStore(STORE_META, { keyPath: "id" });
+  }
+
+  if (!db.objectStoreNames.contains(STORE_TAREFAS)) {
+    const storeTarefas = db.createObjectStore(STORE_TAREFAS, {
+      keyPath: "id",
+      autoIncrement: true,
+    });
+    storeTarefas.createIndex("data", "data", { unique: false });
+    storeTarefas.createIndex("concluida", "concluida", { unique: false });
+    storeTarefas.createIndex("categoriaId", "categoriaId", { unique: false });
+    storeTarefas.createIndex("tipo", "tipo", { unique: false });
+  }
+
+  if (!db.objectStoreNames.contains(STORE_PLANTAS)) {
+    const storePlantas = db.createObjectStore(STORE_PLANTAS, {
+      keyPath: "id",
+      autoIncrement: true,
+    });
+    storePlantas.createIndex("nome", "nome", { unique: false });
+    storePlantas.createIndex("categoria", "categoria", { unique: false });
+  }
+}
+
 class IDBWrapper {
   static abrir() {
     return new Promise((resolve, reject) => {
       const requisicao = indexedDB.open(DB_NAME, DB_VERSION);
 
       requisicao.onupgradeneeded = (event) => {
-        const db = event.target.result;
-
-        if (!db.objectStoreNames.contains(STORE_CATEGORIAS)) {
-          const storeCategorias = db.createObjectStore(STORE_CATEGORIAS, {
-            keyPath: "id",
-            autoIncrement: true,
-          });
-          storeCategorias.createIndex("nome", "nome", { unique: false });
-          storeCategorias.createIndex("ordem", "ordem", { unique: false });
-        }
-
-        if (!db.objectStoreNames.contains(STORE_TOPICOS)) {
-          const storeTopicos = db.createObjectStore(STORE_TOPICOS, {
-            keyPath: "id",
-            autoIncrement: true,
-          });
-          storeTopicos.createIndex("categoriaId", "categoriaId", { unique: false });
-          storeTopicos.createIndex("sticky", "sticky", { unique: false });
-          storeTopicos.createIndex("criadoEm", "criadoEm", { unique: false });
-        }
-
-        if (!db.objectStoreNames.contains(STORE_RESPOSTAS)) {
-          const storeRespostas = db.createObjectStore(STORE_RESPOSTAS, {
-            keyPath: "id",
-            autoIncrement: true,
-          });
-          storeRespostas.createIndex("topicoId", "topicoId", { unique: false });
-          storeRespostas.createIndex("criadoEm", "criadoEm", { unique: false });
-        }
-
-        if (!db.objectStoreNames.contains(STORE_RASCUNHOS)) {
-          const storeRascunhos = db.createObjectStore(STORE_RASCUNHOS, {
-            keyPath: "id",
-            autoIncrement: true,
-          });
-          storeRascunhos.createIndex("chave", "chave", { unique: false });
-        }
-
-        if (!db.objectStoreNames.contains(STORE_META)) {
-          db.createObjectStore(STORE_META, { keyPath: "id" });
-        }
-
-        if (!db.objectStoreNames.contains(STORE_TAREFAS)) {
-          const storeTarefas = db.createObjectStore(STORE_TAREFAS, {
-            keyPath: "id",
-            autoIncrement: true,
-          });
-          storeTarefas.createIndex("data", "data", { unique: false });
-          storeTarefas.createIndex("concluida", "concluida", { unique: false });
-          storeTarefas.createIndex("categoriaId", "categoriaId", { unique: false });
-          storeTarefas.createIndex("tipo", "tipo", { unique: false });
-        }
+        criarStoresEmFalta(event.target.result);
       };
 
-      requisicao.onsuccess = () => resolve(requisicao.result);
-      requisicao.onerror = () => reject(requisicao.error);
+      requisicao.onblocked = () => {
+        console.warn(
+          "Abertura da BD local bloqueada por outra aba aberta com a app. Fecha as outras abas da Raiz Digital e recarrega."
+        );
+      };
+
+      const aoAbrir = (db) => {
+        const todasStores = [
+          STORE_CATEGORIAS,
+          STORE_TOPICOS,
+          STORE_RESPOSTAS,
+          STORE_RASCUNHOS,
+          STORE_META,
+          STORE_TAREFAS,
+          STORE_PLANTAS,
+        ];
+        const faltam = todasStores.filter((nome) => !db.objectStoreNames.contains(nome));
+        if (!faltam.length) {
+          resolve(db);
+          return;
+        }
+
+        // BD existente mas sem alguma store (ex.: atualização bloqueada por
+        // outra aba): fecha esta ligação e força uma nova versão que cria
+        // o que falta, em vez de falhar ao guardar (ex.: tarefas).
+        console.warn("IndexedDB sem stores:", faltam.join(", "), "— a reparar automaticamente…");
+        const versaoAtual = db.version;
+        db.close();
+        const reparo = indexedDB.open(DB_NAME, versaoAtual + 1);
+        reparo.onupgradeneeded = (event) => criarStoresEmFalta(event.target.result);
+        reparo.onsuccess = () => resolve(reparo.result);
+        reparo.onerror = () => reject(reparo.error);
+        reparo.onblocked = () => {
+          console.warn(
+            "Reparação da BD bloqueada por outra aba aberta. Fecha as outras abas da Raiz Digital e recarrega esta página."
+          );
+        };
+      };
+
+      requisicao.onsuccess = () => aoAbrir(requisicao.result);
+      requisicao.onerror = () => {
+        // Versão pedida inferior à existente: abre na versão atual e repara
+        if (requisicao.error && requisicao.error.name === "VersionError") {
+          const atual = indexedDB.open(DB_NAME);
+          atual.onsuccess = () => aoAbrir(atual.result);
+          atual.onerror = () => reject(atual.error);
+          return;
+        }
+        reject(requisicao.error);
+      };
     });
   }
 
@@ -119,8 +180,14 @@ class IDBWrapper {
       const store = transaction.objectStore(storeName);
       const resultado = operacao(store);
 
-      transaction.oncomplete = () => resolve(resultado);
-      transaction.onerror = () => reject(transaction.error);
+      transaction.oncomplete = () => {
+        db.close();
+        resolve(resultado);
+      };
+      transaction.onerror = () => {
+        db.close();
+        reject(transaction.error);
+      };
     });
   }
 
@@ -393,6 +460,458 @@ async function atualizarTarefaParcial(id, alteracao) {
   return RepositorioTarefas.atualizar(id, { ...tarefa, ...alteracao });
 }
 
+/* Catálogo base da Wiki — semeado na primeira utilização (36 plantas). */
+const PLANTAS_WIKI = [
+  { nome: "Tomate", cientifico: "Solanum lycopersicum", categoria: "Fruto", icone: "🍅", epoca: "fev–abr (viveiro)", cicloDias: 80, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Tutora as plantas e rega regular sem molhar as folhas; colhe quando bem vermelhos e firmes." },
+  { nome: "Pimento", cientifico: "Capsicum annuum", categoria: "Fruto", icone: "🫑", epoca: "jan–mar (viveiro)", cicloDias: 75, espacamento: "40 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Gosta de calor e solo bem drenado; rega pela base e protege do vento forte." },
+  { nome: "Beringela", cientifico: "Solanum melongena", categoria: "Fruto", icone: "🍆", epoca: "jan–mar (viveiro)", cicloDias: 80, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Terra rica e rega constante; colhe jovens e brilhantes, antes de as sementes engrossarem." },
+  { nome: "Pepino", cientifico: "Cucumis sativus", categoria: "Fruto", icone: "🥒", epoca: "mar–mai (direta)", cicloDias: 60, espacamento: "60 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Fácil", dicas: "Trepa bem com tutores ou rede; colhe pequenos e com frequência para não amargarem." },
+  { nome: "Curgete", cientifico: "Cucurbita pepo", categoria: "Fruto", icone: "🥒", epoca: "mar–jun (direta)", cicloDias: 50, espacamento: "80 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Produz muito e rápido; colhe com 15–20 cm, antes de ficar com sementes grandes." },
+  { nome: "Abóbora", cientifico: "Cucurbita maxima", categoria: "Fruto", icone: "🎃", epoca: "mar–mai (direta)", cicloDias: 100, espacamento: "100 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Precisa de espaço para rastejar; colhe quando a casca endurece e o pedúnculo seca." },
+  { nome: "Melão", cientifico: "Cucumis melo", categoria: "Fruta", icone: "🍈", epoca: "mar–mai (direta)", cicloDias: 90, espacamento: "80 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Calor e sol são essenciais; reduz a rega perto da maturação para ficar mais doce." },
+  { nome: "Melancia", cientifico: "Citrullus lanatus", categoria: "Fruta", icone: "🍉", epoca: "mar–mai (direta)", cicloDias: 95, espacamento: "100 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Muito espaço e calor; colhe quando a gavinha junto ao pedúnculo estiver seca." },
+  { nome: "Feijão-verde", cientifico: "Phaseolus vulgaris", categoria: "Leguminosa", icone: "🫘", epoca: "abr–jun (direta)", cicloDias: 60, espacamento: "30 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Semeia só quando o solo aqueceu; colhe miúdo e com frequência para prolongar a produção." },
+  { nome: "Ervilha", cientifico: "Pisum sativum", categoria: "Leguminosa", icone: "🫛", epoca: "out–fev e fev–mar", cicloDias: 70, espacamento: "10 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Clima fresco; precisa de suporte para trepar e colheita frequente das vagens." },
+  { nome: "Fava", cientifico: "Vicia faba", categoria: "Leguminosa", icone: "🌿", epoca: "out–nov e fev–mar", cicloDias: 90, espacamento: "25 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Boa de outono/inverno; fixa azoto no solo — excelente rotação com tomates." },
+  { nome: "Alface", cientifico: "Lactuca sativa", categoria: "Folha", icone: "🥬", epoca: "jan–set (escalonada)", cicloDias: 45, espacamento: "25 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Alta", dificuldade: "Fácil", dicas: "Solo sempre fresco e húmido; semeia pouco e muitas vezes para ter colheita contínua." },
+  { nome: "Espinafre", cientifico: "Spinacia oleracea", categoria: "Folha", icone: "🍃", epoca: "set–abr", cicloDias: 45, espacamento: "15 cm", profundidade: "2 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", dicas: "Gosta de frio; com calor floresce depressa (picar) — semeia no outono/inverno." },
+  { nome: "Couve", cientifico: "Brassica oleracea", categoria: "Folha", icone: "🌿", epoca: "mar–jul (viveiro)", cicloDias: 60, espacamento: "50 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Exigente em água e adubo; colhe as folhas de baixo primeiro, a planta continua." },
+  { nome: "Couve-flor", cientifico: "Brassica oleracea var. botrytis", categoria: "Folha", icone: "🌸", epoca: "fev–mai (viveiro)", cicloDias: 80, espacamento: "50 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Média", dicas: "Água e adubo constantes; protege a cabeça do sol dobrando-lhe folhas por cima." },
+  { nome: "Brócolo", cientifico: "Brassica oleracea var. italica", categoria: "Folha", icone: "🥦", epoca: "fev–jun (viveiro)", cicloDias: 70, espacamento: "45 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Média", dicas: "Colhe a inflorescência central antes de abrir; surgem rebentos laterais comestíveis." },
+  { nome: "Repolho", cientifico: "Brassica oleracea var. capitata", categoria: "Folha", icone: "🥬", epoca: "fev–jul (viveiro)", cicloDias: 90, espacamento: "50 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Solo rico e rega uniforme; cabeças firmes ao tacto estão prontas a colher." },
+  { nome: "Acelga", cientifico: "Beta vulgaris", categoria: "Folha", icone: "🍃", epoca: "fev–set", cicloDias: 55, espacamento: "30 cm", profundidade: "2 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", dicas: "Colhe as folhas exteriores regularmente e a planta produz durante meses." },
+  { nome: "Cenoura", cientifico: "Daucus carota", categoria: "Raiz", icone: "🥕", epoca: "fev–ago (direta)", cicloDias: 70, espacamento: "5 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Solo solto e fundo sem pedras; rega leve e constante para raízes direitas e doces." },
+  { nome: "Beterraba", cientifico: "Beta vulgaris", categoria: "Raiz", icone: "🫜", epoca: "mar–ago (direta)", cicloDias: 60, espacamento: "10 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Desbasta as plantas para raízes redondas; as folhas jovens também se comem." },
+  { nome: "Rabanete", cientifico: "Raphanus sativus", categoria: "Raiz", icone: "🔺", epoca: "todo o ano (escalonado)", cicloDias: 30, espacamento: "5 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Fácil", dicas: "Um dos mais rápidos da horta; solo húmido evita raízes rachadas e picantes." },
+  { nome: "Nabo", cientifico: "Brassica rapa", categoria: "Raiz", icone: "🌰", epoca: "ago–set e fev–mar", cicloDias: 60, espacamento: "20 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Prefere clima fresco; colhe ainda novo para não ficar fibroso." },
+  { nome: "Cebola", cientifico: "Allium cepa", categoria: "Raiz", icone: "🧅", epoca: "jan–mar (semente/filho)", cicloDias: 110, espacamento: "10 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Média", dicas: "Ciclo longo; para a rega quando as folhas começam a cair e seca ao sol após colher." },
+  { nome: "Alho", cientifico: "Allium sativum", categoria: "Raiz", icone: "🧄", epoca: "out–nov (dentes)", cicloDias: 150, espacamento: "12 cm", profundidade: "4 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", dicas: "Planta no outono, ponta para cima; colhe no verão seguinte quando metade das folhas seca." },
+  { nome: "Batata", cientifico: "Solanum tuberosum", categoria: "Raiz", icone: "🥔", epoca: "fev–abr (tubérculos)", cicloDias: 90, espacamento: "35 cm", profundidade: "8 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Amontea a terra à volta das plantas; colhe quando a parte aérea seca." },
+  { nome: "Batata-doce", cientifico: "Ipomoea batatas", categoria: "Raiz", icone: "🍠", epoca: "abr–mai (estacas)", cicloDias: 110, espacamento: "40 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Média", dicas: "Amiga do calor; as ramas alastram muito — deixa-lhe espaço e colhe no outono." },
+  { nome: "Salsa", cientifico: "Petroselinum crispum", categoria: "Aromática", icone: "🌿", epoca: "fev–set", cicloDias: 70, espacamento: "20 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", dicas: "Germinação lenta (2–3 semanas); colhe as folhas exteriores com regularidade." },
+  { nome: "Coentros", cientifico: "Coriandrum sativum", categoria: "Aromática", icone: "☘️", epoca: "mar–set (escalonado)", cicloDias: 45, espacamento: "15 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Floresce depressa com calor; semeia pouco e muitas vezes para ter folhas frescas." },
+  { nome: "Manjericão", cientifico: "Ocimum basilicum", categoria: "Aromática", icone: "🌿", epoca: "mar–mai (viveiro/direta)", cicloDias: 60, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Sensível ao frio; apanha as pontas para ramificar e colhe antes de florir." },
+  { nome: "Hortelã", cientifico: "Mentha spicata", categoria: "Aromática", icone: "🍃", epoca: "fev–jun", cicloDias: 60, espacamento: "40 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Alta", dificuldade: "Fácil", dicas: "Alastra muito — cultiva em vaso ou com barreiras; aguenta bem a sombra parcial." },
+  { nome: "Alecrim", cientifico: "Salvia rosmarinus", categoria: "Aromática", icone: "🌲", epoca: "primavera (estaca)", cicloDias: 0, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", dicas: "Perene e muito resistente à seca; poda ligeira após a floração mantém-na compacta." },
+  { nome: "Tomilho", cientifico: "Thymus vulgaris", categoria: "Aromática", icone: "🌿", epoca: "primavera", cicloDias: 0, espacamento: "30 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", dicas: "Perene de solo pobre e seco; ótimo companion junto a couves e morangos." },
+  { nome: "Morango", cientifico: "Fragaria × ananassa", categoria: "Fruta", icone: "🍓", epoca: "fev–abr (mudas)", cicloDias: 90, espacamento: "30 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Média", dicas: "Solo rico e cobertura com palha para os frutos não tocarem no solo; frutos vermelhos e perfumados." },
+  { nome: "Piri-piri", cientifico: "Capsicum frutescens", categoria: "Fruto", icone: "🌶️", epoca: "jan–fev (viveiro)", cicloDias: 85, espacamento: "40 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", dicas: "Muito calor e paciência na germinação; colhe maduro para mais picante." },
+  { nome: "Milho", cientifico: "Zea mays", categoria: "Fruto", icone: "🌽", epoca: "abr–jun (direta)", cicloDias: 90, espacamento: "35 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Semear em blocos (não em linha) para boa polinização; colhe com os cabelos secos." },
+  { nome: "Girassol", cientifico: "Helianthus annuus", categoria: "Flor", icone: "🌻", epoca: "mar–mai (direta)", cicloDias: 80, espacamento: "50 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", dicas: "Tutorar plantas altas do vento; atrai polinizadores e dá sombra parcial a outras culturas." },
+];
+
+/* Segunda remessa de plantas da Wiki (33 novas, com familiares/consorciação). */
+const PLANTAS_WIKI_LOTE2 = [
+  { nome: "Quiabo", cientifico: "Abelmoschus esculentus", categoria: "Fruto", icone: "🌿", epoca: "abr–jun (direta)", cicloDias: 65, espacamento: "45 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Malvaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 22–28°C", colheita: "jun–out", amigas: "Pimento, beringela", inimigas: "—", problemas: "Pulgões e oídio em tempo húmido.", dicas: "Colhe os frutos jovens (6–10 cm), mexendo sempre — a pele fica fibrosa se esperares." },
+  { nome: "Alho-francês", cientifico: "Allium porrum", categoria: "Folha", icone: "🧅", epoca: "fev–mai (viveiro)", cicloDias: 120, espacamento: "20 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Amaryllidaceae", tipoCiclo: "Bianual", germinacao: "10–14 dias a 18–22°C", colheita: "out–abr", amigas: "Cenoura, cebola", inimigas: "Ervilha, feijão", problemas: "Mosca-da-cebola e ferrugem; amontoa terra ao caule para branquear.", dicas: "Transplanta fundo e amontoa terra à medida que cresce para caules longos e brancos." },
+  { nome: "Cebolinho", cientifico: "Allium schoenoprasum", categoria: "Aromática", icone: "🌿", epoca: "fev–set", cicloDias: 60, espacamento: "20 cm", profundidade: "1 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Amaryllidaceae", tipoCiclo: "Perene", germinacao: "10–14 dias a 18–22°C", colheita: "primavera–outono", amigas: "Cenoura, tomate", inimigas: "Ervilha, feijão", problemas: "Poucos; pode secar no verão se faltar água.", dicas: "Perene e rústico; corta as flores para prolongar a produção de folhas." },
+  { nome: "Chicória", cientifico: "Cichorium intybus", categoria: "Folha", icone: "🥬", epoca: "mar–ago", cicloDias: 90, espacamento: "30 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "out–inverno", amigas: "Cenoura, cebola", inimigas: "—", problemas: "Pulgões em tempo seco.", dicas: "Amarga menos se a colheres nova; ótima para forçar no inverno (raízes na areia)." },
+  { nome: "Endívia", cientifico: "Cichorium endivia", categoria: "Folha", icone: "🥗", epoca: "jun–ago", cicloDias: 85, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "out–dez", amigas: "Alface, cenoura", inimigas: "—", problemas: "Apodrecimento se molhares o miolo; rega pela base.", dicas: "Amarra as folhas por dentro 1–2 semanas antes de colher para branquear o centro." },
+  { nome: "Rúcula", cientifico: "Eruca sativa", categoria: "Folha", icone: "🍃", epoca: "fev–set (escalonado)", cicloDias: 40, espacamento: "10 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–7 dias a 18–22°C", colheita: "25–40 dias após sementeira", amigas: "Alface, cenoura", inimigas: "—", problemas: "Altica (furinhos) em tempo seco; floresce depressa com calor.", dicas: "Crescimento rápido e sabor picante; semeia pouco e muitas vezes, colhe folhas jovens." },
+  { nome: "Agrião", cientifico: "Nasturtium officinale", categoria: "Folha", icone: "🌿", epoca: "mar–set", cicloDias: 50, espacamento: "15 cm", profundidade: "0,5 cm", sol: "Meia-sombra", agua: "Alta", dificuldade: "Média", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C", colheita: "contínua", amigas: "—", inimigas: "—", problemas: "Precisa de água constante; em seca para de crescer.", dicas: "Adora solo encharcado ou à beira de água; colhe as pontas para ramificar." },
+  { nome: "Couve-chinesa", cientifico: "Brassica rapa subsp. pekinensis", categoria: "Folha", icone: "🥬", epoca: "jul–set", cicloDias: 60, espacamento: "35 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Média", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "out–nov", amigas: "Cebola, beterraba", inimigas: "Morango", problemas: "Pulgões e lesmas; floresce depressa com calor.", dicas: "Semeia no fim do verão para cabeças compactas sem espigar." },
+  { nome: "Daikon", cientifico: "Raphanus sativus var. longipinnatus", categoria: "Raiz", icone: "🫜", epoca: "ago–set e mar–abr", cicloDias: 60, espacamento: "15 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "out–dez", amigas: "Ervilha, alface", inimigas: "—", problemas: "Solos compactados bifurcam a raiz.", dicas: "Raiz gigante e crocante; solo fundo e solto é o segredo, desbasta sem dó." },
+  { nome: "Gengibre", cientifico: "Zingiber officinale", categoria: "Raiz", icone: "🫚", epoca: "fev–mar (rizomas)", cicloDias: 240, espacamento: "30 cm", profundidade: "5 cm", sol: "Meia-sombra", agua: "Alta", dificuldade: "Difícil", familia: "Zingiberaceae", tipoCiclo: "Perene", germinacao: "não germina de semente; planta rizomas com gemas", colheita: "out–nov", amigas: "Cúrcuma, batata-doce", inimigas: "—", problemas: "Não tolera geada nem solo encharcado frio.", dicas: "Em Portugal, cultiva em vaso grande protegido; colhe no outono antes das geadas." },
+  { nome: "Cúrcuma", cientifico: "Curcuma longa", categoria: "Raiz", icone: "🫚", epoca: "fev–mar (rizomas)", cicloDias: 240, espacamento: "30 cm", profundidade: "5 cm", sol: "Meia-sombra", agua: "Alta", dificuldade: "Difícil", familia: "Zingiberaceae", tipoCiclo: "Perene", germinacao: "não germina de semente; planta rizomas com gemas", colheita: "out–nov", amigas: "Gengibre", inimigas: "—", problemas: "Igual ao gengibre: frio e encharcamento matam-na.", dicas: "Vaso grande em estufa ou varanda abrigada; folhas amarelas no outono = pronta a colher." },
+  { nome: "Inhame", cientifico: "Dioscorea spp.", categoria: "Raiz", icone: "🍠", epoca: "abr–mai (tubérculos)", cicloDias: 240, espacamento: "50 cm", profundidade: "8 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Difícil", familia: "Dioscoreaceae", tipoCiclo: "Perene", germinacao: "tubérculos com gemas", colheita: "out–nov", amigas: "Milho (suporte)", inimigas: "—", problemas: "Ciclo muito longo em clima temperado; geadas matam a parte aérea.", dicas: "Precisa de tutor alto para trepar; cultiva em vaso fundo se o inverno for rigoroso." },
+  { nome: "Amendoim", cientifico: "Arachis hypogaea", categoria: "Leguminosa", icone: "🥜", epoca: "abr–mai (direta)", cicloDias: 120, espacamento: "30 cm", profundidade: "4 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–28°C", colheita: "set–out", amigas: "Milho, batata", inimigas: "—", problemas: "Solo pesado deforma as vagens; rega irregular racha-as.", dicas: "Após florir, amontoa terra às flores para as vagens se formarem debaixo do solo." },
+  { nome: "Lentilha", cientifico: "Lens culinaris", categoria: "Leguminosa", icone: "🫘", epoca: "fev–mar (direta)", cicloDias: 90, espacamento: "5 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "jun–jul", amigas: "Cenoura, cereais", inimigas: "Alho, cebola", problemas: "Solo encharcado apodrece as raízes.", dicas: "Pouca água e solo pobre servem-lhe perfeitamente; colhe quando as vagens secam." },
+  { nome: "Grão-de-bico", cientifico: "Cicer arietinum", categoria: "Leguminosa", icone: "🫘", epoca: "fev–abr (direta)", cicloDias: 100, espacamento: "20 cm", profundidade: "4 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 18–25°C", colheita: "jul–ago", amigas: "Cereais, batata", inimigas: "Alho, cebola", problemas: "Não tolera encharcamento nem geadas fortes.", dicas: "Clima seco e sol: ideal para o interior alentejano; colhe as vagens quando secarem." },
+  { nome: "Soja", cientifico: "Glycine max", categoria: "Leguminosa", icone: "🫛", epoca: "abr–mai (direta)", cicloDias: 100, espacamento: "8 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–10 dias a 20–25°C", colheita: "set–out (edamame: antes)", amigas: "Milho, feijão", inimigas: "Alho, cebola", problemas: "Pulgões em tempo seco.", dicas: "Para edamame colhe as vagens verdes e cheias; para grão deixa secar na planta." },
+  { nome: "Ruibarbo", cientifico: "Rheum rhabarbarum", categoria: "Fruta", icone: "🥬", epoca: "out–nov (divisão)", cicloDias: 0, espacamento: "80 cm", profundidade: "3 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Polygonaceae", tipoCiclo: "Perene", germinacao: "difícil; usa coroas divididas", colheita: "primavera", amigas: "—", inimigas: "—", problemas: "As folhas são tóxicas — comem-se só os talos.", dicas: "Perene de décadas no mesmo sítio; não colhas no primeiro ano e tira as flores." },
+  { nome: "Espargo", cientifico: "Asparagus officinalis", categoria: "Folha", icone: "🌿", epoca: "primavera (garras)", cicloDias: 0, espacamento: "40 cm", profundidade: "15 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asparagaceae", tipoCiclo: "Perene", germinacao: "lenta; prefere garras de 1 ano", colheita: "primavera (a partir do 3.º ano)", amigas: "Tomate, salsa", inimigas: "Cebola, alho", problemas: "Não colher nos 2 primeiros anos senão enfraquece.", dicas: "Investimento longo: cama profunda e permanente, colheita de espargos por 15+ anos." },
+  { nome: "Alcachofra", cientifico: "Cynara cardunculus", categoria: "Flor", icone: "🌸", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "80 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "14–21 dias a 18–22°C", colheita: "primavera–verão", amigas: "Girassol, ervilha", inimigas: "—", problemas: "Pulgões nas inflorescências.", dicas: "Colhe os capítulos antes de abrirem; planta perene que ocupa espaço — planeia bem o sítio." },
+  { nome: "Orégão", cientifico: "Origanum vulgare", categoria: "Aromática", icone: "🌿", epoca: "primavera", cicloDias: 0, espacamento: "40 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "10–20 dias a 18–22°C", colheita: "antes da floração", amigas: "Tomate, pimento", inimigas: "—", problemas: "Solo encharcado apodrece as raízes.", dicas: "Seca os raminhos à sombra para guardar; quanto mais sol, mais aromático." },
+  { nome: "Segurelha", cientifico: "Satureja hortensis", categoria: "Aromática", icone: "🌿", epoca: "abr–jun", cicloDias: 60, espacamento: "25 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 18–22°C", colheita: "antes de florir", amigas: "Feijão, cebola", inimigas: "—", problemas: "Poucos; seca com falta de água.", dicas: "A companheira clássica do feijão: melhora o sabor e afasta pulgões." },
+  { nome: "Erva-cidreira", cientifico: "Melissa officinalis", categoria: "Aromática", icone: "🍋", epoca: "primavera", cicloDias: 0, espacamento: "50 cm", profundidade: "0,3 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "10–20 dias a 18–22°C", colheita: "contínua", amigas: "Tomate, fruteiras", inimigas: "—", problemas: "Alastra se não controlares a floração.", dicas: "Perfeita para chá; corta as flores para manter folhas novas e tenras." },
+  { nome: "Lavanda", cientifico: "Lavandula angustifolia", categoria: "Flor", icone: "🪻", epoca: "primavera (estacas)", cicloDias: 0, espacamento: "40 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "difícil; usa estacas", colheita: "início da floração", amigas: "Alecrim, tomilho", inimigas: "—", problemas: "Detesta solo encharcado e adubo excessivo.", dicas: "Poda após a floração (sem cortar madeira velha); atrai abelhas como poucas plantas." },
+  { nome: "Calêndula", cientifico: "Calendula officinalis", categoria: "Flor", icone: "🌼", epoca: "fev–mai e set", cicloDias: 60, espacamento: "25 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "contínua (flores)", amigas: "Tomate, couves", inimigas: "—", problemas: "Oídio com humidade excessiva.", dicas: "Flor comestível e medicinal; retira flores secas para prolongar a floração." },
+  { nome: "Capuchinha", cientifico: "Tropaeolum majus", categoria: "Flor", icone: "🌺", epoca: "mar–jun (direta)", cicloDias: 60, espacamento: "30 cm", profundidade: "2 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Tropaeolaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "contínua", amigas: "Tomate, feijão", inimigas: "—", problemas: "Pulgões adoram-na (boa planta-armadilha).", dicas: "Flores e folhas comestíveis, sabor picante; cobre o solo e sombreia raízes." },
+  { nome: "Borragem", cientifico: "Borago officinalis", categoria: "Flor", icone: "🪻", epoca: "mar–mai (direta)", cicloDias: 60, espacamento: "30 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Boraginaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "contínua (flores)", amigas: "Morango, tomate", inimigas: "—", problemas: "Ressemeia-se sozinha com vontade.", dicas: "Íman de abelhas; flores azuis comestíveis em saladas e bebidas." },
+  { nome: "Mirtilo", cientifico: "Vaccinium corymbosum", categoria: "Fruta", icone: "🫐", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "120 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Ericaceae", tipoCiclo: "Perene", germinacao: "difícil; compra mudas enxertadas", colheita: "jun–jul", amigas: "Morango, azálea", inimigas: "—", problemas: "Odeia calcário: exige solo ácido (pH 4,5–5,5).", dicas: "Água da chuva e cobertura de pinha; colhe quando as bagas saem fácil do cacho." },
+  { nome: "Framboesa", cientifico: "Rubus idaeus", categoria: "Fruta", icone: "🍓", epoca: "inverno (cana com raiz)", cicloDias: 0, espacamento: "50 cm", profundidade: "5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "não semear; usa rebentos", colheita: "jun–set", amigas: "Mirtilo, amora", inimigas: "—", problemas: "Alastra por rizomas: contém-na com barreiras enterradas.", dicas: "Poda os caules que já frutificaram; frutos colhem-se maduros, de manhã cedo." },
+  { nome: "Groselha", cientifico: "Ribes rubrum", categoria: "Fruta", icone: "🍒", epoca: "inverno (estacas)", cicloDias: 0, espacamento: "120 cm", profundidade: "5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Grossulariaceae", tipoCiclo: "Perene", germinacao: "estacas lenhosas no inverno", colheita: "jun–jul", amigas: "Hortelã, melissa", inimigas: "—", problemas: "Pulgões em primaveras secas.", dicas: "Arbusto rústico e produtivo; mulching mantém a humidade e o fruto limpo." },
+  { nome: "Physalis", cientifico: "Physalis peruviana", categoria: "Fruta", icone: "🍊", epoca: "fev–mar (viveiro)", cicloDias: 100, espacamento: "60 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C", colheita: "ago–out", amigas: "Tomate, pimento", inimigas: "—", problemas: "Sensível a geadas; o cálice protege o fruto.", dicas: "Colhe quando o cálice seca e estala; frutos ficam melhores amadurecidos na planta." },
+  { nome: "Lúcia-lima", cientifico: "Aloysia citrodora", categoria: "Aromática", icone: "🍋", epoca: "primavera (estacas)", cicloDias: 0, espacamento: "80 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Verbenaceae", tipoCiclo: "Perene", germinacao: "20–30 dias a 20°C (difícil); usa estacas", colheita: "primavera–outono (folhas)", amigas: "—", inimigas: "—", problemas: "Perde a folha no inverno; protege em vasos nas zonas frias.", dicas: "A erva do chá de limão mais perfumada que há; poda na primavera para rebentar forte." },
+  { nome: "Estragão", cientifico: "Artemisia dracunculus", categoria: "Aromática", icone: "🌿", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "40 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "não germina bem; usa divisão de touceiras", colheita: "primavera–outono", amigas: "Tomate, beringela", inimigas: "—", problemas: "Solo encharcado apodrece as raízes.", dicas: "O estragão verdadeiro é o russo/francês estéril: propaga por divisão de 2 em 2 anos." },
+  { nome: "Mostarda-verde", cientifico: "Brassica juncea", categoria: "Folha", icone: "🍃", epoca: "mar–set (escalonado)", cicloDias: 40, espacamento: "15 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "contínua (folhas jovens)", amigas: "Feijão, ervilha", inimigas: "—", problemas: "Altica em tempo seco; floresce depressa no calor.", dicas: "Folhas picantes, ótima salada de primavera; corta as folhas exteriores." },
+];
+
+/* Informação extra (família/ciclo/germinação) para as plantas da 1.ª remessa. */
+const PLANTAS_INFO_EXTRA = {
+  "Tomate": { familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C" },
+  "Pimento": { familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "14–21 dias a 20–25°C" },
+  "Beringela": { familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C" },
+  "Pepino": { familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 20–25°C" },
+  "Curgete": { familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 20–25°C" },
+  "Abóbora": { familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C" },
+  "Melão": { familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 22–28°C" },
+  "Melancia": { familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 22–28°C" },
+  "Feijão-verde": { familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–25°C" },
+  "Ervilha": { familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C" },
+  "Fava": { familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 15–20°C" },
+  "Alface": { familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 15–20°C" },
+  "Espinafre": { familia: "Amaranthaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C" },
+  "Couve": { familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C" },
+  "Couve-flor": { familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C" },
+  "Brócolo": { familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C" },
+  "Repolho": { familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C" },
+  "Acelga": { familia: "Amaranthaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 15–22°C" },
+  "Cenoura": { familia: "Apiaceae", tipoCiclo: "Bianual", germinacao: "14–21 dias a 18–22°C" },
+  "Beterraba": { familia: "Amaranthaceae", tipoCiclo: "Bianual", germinacao: "10–14 dias a 18–22°C" },
+  "Rabanete": { familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C" },
+  "Nabo": { familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "5–10 dias a 18–22°C" },
+  "Cebola": { familia: "Amaryllidaceae", tipoCiclo: "Bianual", germinacao: "10–14 dias a 20–25°C" },
+  "Alho": { familia: "Amaryllidaceae", tipoCiclo: "Bianual", germinacao: "plantar dentes a 4 cm no outono" },
+  "Batata": { familia: "Solanaceae", tipoCiclo: "Anual (cultivado)", germinacao: "tubérculos com gomos, não semente" },
+  "Batata-doce": { familia: "Convolvulaceae", tipoCiclo: "Perene (cultivado anual)", germinacao: "estacas/ramas enraizadas" },
+  "Salsa": { familia: "Apiaceae", tipoCiclo: "Bianual", germinacao: "14–28 dias a 18–22°C" },
+  "Coentros": { familia: "Apiaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C" },
+  "Manjericão": { familia: "Lamiaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 20–25°C" },
+  "Hortelã": { familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "divisão/estolões (semente pouco fiável)" },
+  "Alecrim": { familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "estacas; semente lenta e irregular" },
+  "Tomilho": { familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "14–21 dias a 18–22°C" },
+  "Morango": { familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "estolões/mudas (semente raramente usada)" },
+  "Piri-piri": { familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "14–21 dias a 20–25°C" },
+  "Milho": { familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–10 dias a 20–25°C" },
+  "Girassol": { familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C" },
+};
+
+/* Terceira remessa de plantas da Wiki (33 novas, com familiares/consorciação). */
+const PLANTAS_WIKI_LOTE3 = [
+  { nome: "Chirívia", cientifico: "Pastinaca sativa", categoria: "Raiz", icone: "🥕", epoca: "fev–mai (direta)", cicloDias: 120, espacamento: "10 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Apiaceae", tipoCiclo: "Bianual", germinacao: "14–21 dias a 18–22°C", colheita: "inverno seguinte", amigas: "Cebola, alho-francês, cenoura", inimigas: "—", problemas: "Germinação irregular; moscas das raízes em solos húmidos.", dicas: "Sabor a castanha e cenoura; fica mais doce após as primeiras geadas." },
+  { nome: "Aipo", cientifico: "Apium graveolens", categoria: "Folha", icone: "🥬", epoca: "fev–abr (viveiro)", cicloDias: 130, espacamento: "25 cm", profundidade: "0,3 cm", sol: "Sol / meia-sombra", agua: "Alta", dificuldade: "Difícil", familia: "Apiaceae", tipoCiclo: "Bianual", germinacao: "14–21 dias a 18–22°C", colheita: "out–inverno", amigas: "Cebola, tomate, couves", inimigas: "Cenoura, salsa em excesso", problemas: "Só germina com luz e humidade constantes; seca gretando os talos.", dicas: "O mais exigente dos talos: amontoa terra e não lhe faltes com água." },
+  { nome: "Funcho", cientifico: "Foeniculum vulgare", categoria: "Folha", icone: "🌿", epoca: "mar–mai e ago–set", cicloDias: 80, espacamento: "30 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Apiaceae", tipoCiclo: "Bianual", germinacao: "10–14 dias a 18–22°C", colheita: "verão–outono (bolbo)", amigas: "Alface, cebola", inimigas: "Tomate, feijão, pimento (inibe o crescimento)", problemas: "Espiga depressa com calor/calor seco.", dicas: "Bolbo crocante para saladas; retira as hastes florais para engrossar o bolbo." },
+  { nome: "Couve-rábano", cientifico: "Brassica oleracea var. gongylodes", categoria: "Raiz", icone: "🟢", epoca: "mar–jul (viveiro/direta)", cicloDias: 65, espacamento: "30 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "verão–outono", amigas: "Cebola, beterraba, ervilha", inimigas: "Morango, tomate", problemas: "Racha com rega irregular; colhe ainda novo.", dicas: "O caule inchado sabe entre couve e maçã; colhe com 6–8 cm de diâmetro." },
+  { nome: "Couve-kale", cientifico: "Brassica oleracea var. sabellica", categoria: "Folha", icone: "🥬", epoca: "mar–jul (viveiro)", cicloDias: 70, espacamento: "45 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "out–primavera", amigas: "Cebola, beterraba, hortelã", inimigas: "Morango, feijão-verde", problemas: "Lagarta-da-couve e pulgões.", dicas: "Fica mais doce depois das geadas; colhe as folhas de baixo primeiro." },
+  { nome: "Tatsoi", cientifico: "Brassica rapa subsp. narinosa", categoria: "Folha", icone: "🍃", epoca: "ago–out e fev–abr", cicloDias: 45, espacamento: "20 cm", profundidade: "1 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "contínua", amigas: "Cenoura, cebola, ervilha", inimigas: "Morango", problemas: "Altica e pulgões em tempo seco.", dicas: "Roseta compacta tolerante ao frio; ótima salada de inverno." },
+  { nome: "Mizuna", cientifico: "Brassica rapa subsp. nipposinica", categoria: "Folha", icone: "🍃", epoca: "mar–set", cicloDias: 40, espacamento: "15 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "contínua", amigas: "Alface, cenoura, ervilha", inimigas: "—", problemas: "Espiga com calor forte e dias longos.", dicas: "Folhas rendilhadas de sabor mostardeiro suave; corta e volta a rebentar." },
+  { nome: "Topinambo", cientifico: "Helianthus tuberosus", categoria: "Raiz", icone: "🫚", epoca: "fev–abr (tubérculos)", cicloDias: 130, espacamento: "50 cm", profundidade: "10 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "não germina de semente; planta tubérculos", colheita: "inverno (após geadas)", amigas: "Milho, girassol", inimigas: "—", problemas: "Muito invasivo se não o contiveres.", dicas: "Tubérculos crocantes tipo alcachofra; ficam mais doces depois do frio." },
+  { nome: "Yacon", cientifico: "Smallanthus sonchifolius", categoria: "Raiz", icone: "🍠", epoca: "primavera (rizomas)", cicloDias: 200, espacamento: "60 cm", profundidade: "8 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "rizomas com gemas", colheita: "out–nov", amigas: "Milho, feijão-verde", inimigas: "—", problemas: "Sensível a geadas fortes; ciclo longo.", dicas: "Raízes doces e crocantes tipo pera; em Portugal cultiva como anual protegido." },
+  { nome: "Mandioca", cientifico: "Manihot esculenta", categoria: "Raiz", icone: "🌰", epoca: "primavera (estacas)", cicloDias: 270, espacamento: "80 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Difícil", familia: "Euphorbiaceae", tipoCiclo: "Perene", germinacao: "estacas lenhosas", colheita: "9–12 meses após plantação", amigas: "Milho, feijão, amendoim", inimigas: "—", problemas: "Não tolera geadas; ciclo longo em clima temperado.", dicas: "Só em climas quentes sem geada; cuidado: variedades bravas precisam de preparação." },
+  { nome: "Taro", cientifico: "Colocasia esculenta", categoria: "Raiz", icone: "🍠", epoca: "primavera (cormos)", cicloDias: 240, espacamento: "60 cm", profundidade: "8 cm", sol: "Meia-sombra", agua: "Alta", dificuldade: "Difícil", familia: "Araceae", tipoCiclo: "Perene", germinacao: "cormos e rebentos", colheita: "out–nov", amigas: "—", inimigas: "—", problemas: "Geadas matam-na; precisa de calor e humidade.", dicas: "Planta tropical de zonas húmidas; em Portugal só em estufa ou microclima abrigado." },
+  { nome: "Chalota", cientifico: "Allium cepa var. aggregatum", categoria: "Raiz", icone: "🧅", epoca: "out–nov (bolbilhos)", cicloDias: 140, espacamento: "15 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Amaryllidaceae", tipoCiclo: "Bianual", germinacao: "plantar bolbilhos individuais", colheita: "jun–jul", amigas: "Morango, beterraba, cenoura", inimigas: "Ervilha, feijão, fava", problemas: "Doenças da cebola; colhe e cura bem ao sol.", dicas: "Cada bolbo dá um cacho de chalotas saborosas; plantar outono para colher cedo." },
+  { nome: "Sálvia", cientifico: "Salvia officinalis", categoria: "Aromática", icone: "🌿", epoca: "primavera (estacas)", cicloDias: 0, espacamento: "40 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "14–21 dias a 18–22°C", colheita: "contínua (antes da floração)", amigas: "Couves, cenoura, tomate", inimigas: "Pepino", problemas: "Oídio em solos húmidos e mal drenados.", dicas: "Subarbusto perene de solo pedregoso; poda leve mantém-na compacta e aromática." },
+  { nome: "Arruda", cientifico: "Ruta graveolens", categoria: "Aromática", icone: "🌿", epoca: "primavera", cicloDias: 0, espacamento: "40 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Rutaceae", tipoCiclo: "Perene", germinacao: "14–28 dias a 18–22°C", colheita: "contínua (folhas)", amigas: "Couves, figueira", inimigas: "—", problemas: "Seiva pode irritar a pele ao sol — usa luvas.", dicas: "Repelente natural de pragas no jardim; planta longe das zonas de passagem." },
+  { nome: "Amora", cientifico: "Rubus fruticosus", categoria: "Fruta", icone: "🫐", epoca: "inverno (varas enraizadas)", cicloDias: 0, espacamento: "150 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "não semear; usa varas enraizadas", colheita: "jul–set", amigas: "Framboesa, groselha", inimigas: "—", problemas: "Muito invasiva sem contenção e poda anual.", dicas: "Conduz em arames como uma sebe; colhe quando as bagas saem fácil do cacho." },
+  { nome: "Azeda", cientifico: "Rumex acetosa", categoria: "Folha", icone: "🍃", epoca: "mar–set", cicloDias: 60, espacamento: "25 cm", profundidade: "1 cm", sol: "Sol / meia-sombra", agua: "Alta", dificuldade: "Fácil", familia: "Polygonaceae", tipoCiclo: "Perene", germinacao: "10–14 dias a 18–22°C", colheita: "contínua", amigas: "Alface, cenoura", inimigas: "—", problemas: "Espiga depressa com calor e seca.", dicas: "Sabor a limão nas folhas novas para saladas e sopas; retira as hastes florais." },
+  { nome: "Dente-de-leão", cientifico: "Taraxacum officinale", categoria: "Folha", icone: "🌼", epoca: "fev–set", cicloDias: 60, espacamento: "25 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "7–14 dias a 18–22°C", colheita: "primavera (folhas novas)", amigas: "Tomate, cenoura", inimigas: "—", problemas: "Ressemeia-se facilmente (penugem).", dicas: "Folhas, flores e raiz comestíveis; colhe folhas antes da floração, menos amargas." },
+  { nome: "Urtiga", cientifico: "Urtica dioica", categoria: "Folha", icone: "🌿", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Alta", dificuldade: "Fácil", familia: "Urticaceae", tipoCiclo: "Perene", germinacao: "difícil; usa divisão de touceiras", colheita: "primavera (pontas novas)", amigas: "Couves, cebola", inimigas: "—", problemas: "Pica! Colhe com luvas; cozida perde o ardor.", dicas: "Superalimento verde e ótima companheira: atrai joaninhas que comem pulgões." },
+  { nome: "Beldroega", cientifico: "Portulaca oleracea", categoria: "Folha", icone: "🍃", epoca: "mai–ago (direta)", cicloDias: 45, espacamento: "20 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Portulacaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "contínua", amigas: "Milho, tomate", inimigas: "—", problemas: "Quase nenhuns: tolera seca e calor extremos.", dicas: "Suculenta crocante tipo pepino; cobre o solo e guarda humidade para as vizinhas." },
+  { nome: "Cosmos", cientifico: "Cosmos bipinnatus", categoria: "Flor", icone: "🌸", epoca: "abr–mai (direta)", cicloDias: 70, espacamento: "40 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "verão–outono (flores)", amigas: "Tomate, couves", inimigas: "—", problemas: "Caules altos tombam com vento: tutora-os.", dicas: "Íman de polinizadores; corta as flores secas para prolongar a floração." },
+  { nome: "Zínia", cientifico: "Zinnia elegans", categoria: "Flor", icone: "🌺", epoca: "mar–mai (direta)", cicloDias: 70, espacamento: "35 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "verão–outono (flores)", amigas: "Tomate, couves", inimigas: "—", problemas: "Oídio com humidade nas folhas.", dicas: "Cores vibrantes até ao frio; colhe flores para arranjos e a planta ramifica." },
+  { nome: "Petúnia", cientifico: "Petunia × hybrida", categoria: "Flor", icone: "🌺", epoca: "fev–abr (viveiro)", cicloDias: 80, espacamento: "30 cm", profundidade: "0,2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–22°C (precisa de luz)", colheita: "primavera–verão (flores)", amigas: "Tomate, pimento", inimigas: "—", problemas: "Geadas matam-na; pulgões em vasos.", dicas: "Cobre canteiros e vasos com cascata de cor; retira flores secas para florir mais." },
+  { nome: "Tagetes", cientifico: "Tagetes erecta", categoria: "Flor", icone: "🌼", epoca: "fev–mai", cicloDias: 70, espacamento: "30 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "verão–outono (flores)", amigas: "Tomate, couves, feijão", inimigas: "—", problemas: "Lesmas nas mudas novas.", dicas: "Clássica companheira do tomate: as raízes suprimem nemátodos do solo." },
+  { nome: "Violeta", cientifico: "Viola × wittrockiana", categoria: "Flor", icone: "🌸", epoca: "ago–set (viveiro)", cicloDias: 90, espacamento: "20 cm", profundidade: "0,3 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Violaceae", tipoCiclo: "Bianual", germinacao: "14–21 dias a 15–20°C", colheita: "inverno–primavera (flores)", amigas: "Alface, couves", inimigas: "—", problemas: "Oídio em tempo quente e húmido.", dicas: "Flores comestíveis para saladas; floresce no frio quando pouco mais floresce." },
+  { nome: "Malva", cientifico: "Malva sylvestris", categoria: "Flor", icone: "🌸", epoca: "mar–mai", cicloDias: 90, espacamento: "40 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Malvaceae", tipoCiclo: "Bianual", germinacao: "10–20 dias a 18–22°C", colheita: "primavera–verão (folhas/flores)", amigas: "Couves, fruteiras", inimigas: "—", problemas: "Ferrugem pontual nas folhas velhas.", dicas: "Comestível e medicinal (chá); flores roxas bonitas e polinizadoras satisfeitas." },
+  { nome: "Erva-príncipe", cientifico: "Cymbopogon citratus", categoria: "Aromática", icone: "🍋", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "60 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Poaceae", tipoCiclo: "Perene", germinacao: "sementes raramente viáveis; usa divisão", colheita: "contínua", amigas: "Tomate, pimento", inimigas: "—", problemas: "Geadas matam-na: protege no inverno ou cultiva em vaso.", dicas: "O capim-limão dos chás asiáticos; corta os talos pela base conforme precisas." },
+  { nome: "Stevia", cientifico: "Stevia rebaudiana", categoria: "Aromática", icone: "🍃", epoca: "primavera (estacas)", cicloDias: 0, espacamento: "40 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "difícil; usa estacas", colheita: "primavera–outono (folhas)", amigas: "Morango, hortelã", inimigas: "—", problemas: "Geadas são fatais; invernar em vaso protegido.", dicas: "Folhas naturalmente doces para adoçar chás sem açúcar; seca à sombra para guardar." },
+  { nome: "Zimbro", cientifico: "Juniperus communis", categoria: "Aromática", icone: "🌲", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "100 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Cupressaceae", tipoCiclo: "Perene", germinacao: "muito lenta; compra plantas", colheita: "bagas no 2.º ano", amigas: "Couves, aromáticas mediterrânicas", inimigas: "—", problemas: "Solo encharcado apodrece as raízes.", dicas: "Arbusto perene para bordaduras secas; bagas para temperar caça e chucrute." },
+  { nome: "Louro", cientifico: "Laurus nobilis", categoria: "Aromática", icone: "🌿", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "150 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Lauraceae", tipoCiclo: "Perene", germinacao: "lenta; compra mudas", colheita: "contínua (folhas)", amigas: "Couves, feijão", inimigas: "—", problemas: "Cochonilha em vasos secos.", dicas: "Árvore/arbuto aromático de séculos; poda na primavera para manter compacto." },
+  { nome: "Trigo", cientifico: "Triticum aestivum", categoria: "Fruto", icone: "🌾", epoca: "nov–dez ou fev–mar", cicloDias: 120, espacamento: "2 cm (a lanço)", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C", colheita: "jun–jul (grão seco)", amigas: "Feijão, ervilha, batata", inimigas: "—", problemas: "Ferrugem e pássaros nas espigas maduras.", dicas: "Cereal de inverno clássico; colhe quando as espigas secam e os grãos estão duros." },
+  { nome: "Centeio", cientifico: "Secale cereale", categoria: "Fruto", icone: "🌾", epoca: "out–nov", cicloDias: 150, espacamento: "2 cm (a lanço)", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C", colheita: "jun–jul", amigas: "Ervilha, fava, batata", inimigas: "—", problemas: "Acama (tomba) em solos muito férteis e húmidos.", dicas: "O mais rústico dos cereais: tolera frio e solos pobres; ótimo adubo verde." },
+  { nome: "Aveia", cientifico: "Avena sativa", categoria: "Fruto", icone: "🌾", epoca: "fev–abr e out", cicloDias: 100, espacamento: "2 cm (a lanço)", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C", colheita: "jun–ago", amigas: "Ervilha, fava, batata", inimigas: "—", problemas: "Ferrugem em primaveras húmidas.", dicas: "Cresce depressa e abafa ervas daninhas; excelente cobertura de solo no inverno." },
+  { nome: "Cevada", cientifico: "Hordeum vulgare", categoria: "Fruto", icone: "🌾", epoca: "nov–dez ou fev–mar", cicloDias: 110, espacamento: "2 cm (a lanço)", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C", colheita: "jun–jul", amigas: "Ervilha, fava, batata", inimigas: "—", problemas: "Ferrugem e oídio em tempo húmido.", dicas: "Cereal rápido e tolerante à seca; a palha é ótimo mulching para a horta." },
+];
+
+/* Quarta remessa — só hortícolas (33 novas variedades e culturas de horta). */
+const PLANTAS_WIKI_LOTE4 = [
+  { nome: "Couve-de-Bruxelas", cientifico: "Brassica oleracea var. gemmifera", categoria: "Folha", icone: "🥬", epoca: "mar–abr (viveiro)", cicloDias: 160, espacamento: "60 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "nov–fev (após geadas)", amigas: "Cebola, beterraba, hortelã", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta e hérnia das couves; colhe os botões de baixo para cima.", dicas: "Botões pequenos e firmes são os melhores; o sabor melhora muito com o frio do inverno." },
+  { nome: "Couve-roxa", cientifico: "Brassica oleracea var. capitata f. rubra", categoria: "Folha", icone: "🥬", epoca: "fev–jul (viveiro)", cicloDias: 100, espacamento: "50 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "out–inverno", amigas: "Cebola, beterraba, camomila", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta-da-couve e pulgões.", dicas: "Cabeças roxas firmes; solos ácidos desvanecem a cor — corrige com calcário se preciso." },
+  { nome: "Escarola", cientifico: "Cichorium endivia var. latifolia", categoria: "Folha", icone: "🥗", epoca: "jun–ago", cicloDias: 85, espacamento: "35 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "out–dez", amigas: "Cenoura, cebola, alface", inimigas: "—", problemas: "Apodrece se molhar o miolo; rega pela base.", dicas: "Amarra as folhas no centro 2 semanas antes: miolo amarelo, doce e crocante." },
+  { nome: "Radicchio", cientifico: "Cichorium intybus var. foliosum", categoria: "Folha", icone: "🥗", epoca: "jun–ago", cicloDias: 90, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "out–inverno", amigas: "Cenoura, cebola, feijão-verde", inimigas: "—", problemas: "Pulgões em tempo seco; lesmas nas folhas baixas.", dicas: "O roxo intenso e amargor são a assinatura; colhe cabeças firmes no inverno." },
+  { nome: "Couve-portuguesa", cientifico: "Brassica oleracea var. costata", categoria: "Folha", icone: "🥬", epoca: "mar–jul (viveiro)", cicloDias: 110, espacamento: "60 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "out–primavera", amigas: "Cebola, beterraba, hortelã", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta e pulgões; protege com rede fina.", dicas: "A rainha do caldo verde português; colhe as folhas por baixo, a planta dura anos." },
+  { nome: "Grelos de nabo", cientifico: "Brassica rapa", categoria: "Folha", icone: "🌿", epoca: "ago–fev (direta)", cicloDias: 45, espacamento: "20 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "inverno–primavera (flores)", amigas: "Ervilha, cebola, batata", inimigas: "Morango", problemas: "Altica em tempo seco e quente.", dicas: "Colhe os rebentos florais antes de abrirem — o petisco minhoto de inverno." },
+  { nome: "Salsifi-preto", cientifico: "Scorzonera hispanica", categoria: "Raiz", icone: "🥕", epoca: "mar–mai (direta)", cicloDias: 120, espacamento: "12 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "10–20 dias a 18–22°C", colheita: "out–primavera", amigas: "Cenoura, cebola", inimigas: "—", problemas: "Raízes bifurcadas em solos com pedras.", dicas: "Raiz preta de interior branco com sabor a ostra; solo fundo e solto é essencial." },
+  { nome: "Cardo-comestível", cientifico: "Cynara cardunculus", categoria: "Flor", icone: "🌸", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "90 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "difícil; usa rebentos da raiz", colheita: "inverno (talos branqueados)", amigas: "Alcachofra, girassol", inimigas: "Feijão-verde", problemas: "Pulgões nos rebentos novos.", dicas: "Prima da alcachofra: branqueia os talos amarrando-os e tapando com terra/palha." },
+  { nome: "Feijão-frade", cientifico: "Vigna unguiculata", categoria: "Leguminosa", icone: "🫘", epoca: "mai–jun (direta)", cicloDias: 80, espacamento: "30 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "ago–set", amigas: "Milho, abóbora, cenoura", inimigas: "Alho, cebola", problemas: "Não tolera solo frio nem encharcado.", dicas: "O feijão das Três Irmãs português; colhe as vagens secas para grão ou verdes." },
+  { nome: "Ervilha-torta", cientifico: "Pisum sativum var. macrocarpon", categoria: "Leguminosa", icone: "🫛", epoca: "fev–mar e out", cicloDias: 65, espacamento: "8 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 15–20°C", colheita: "mai–jun", amigas: "Cenoura, rabanete, pepino", inimigas: "Alho, cebola, cebolinho", problemas: "Pulgões e oídio na primavera.", dicas: "Come-se a vagem inteira, plana e estaladiça; colhe frequentemente para não engrossar." },
+  { nome: "Milho-pipoca", cientifico: "Zea mays var. everta", categoria: "Fruto", icone: "🍿", epoca: "abr–mai (direta)", cicloDias: 100, espacamento: "25 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–10 dias a 20–25°C", colheita: "set–out (espigas secas)", amigas: "Feijão-verde, abóbora, feijão-frade", inimigas: "Tomate", problemas: "Polinização fraca se plantares poucas plantas; lagarta-do-milho.", dicas: "Planta em blocos de 4×4 para polinizar bem; seca completamente antes de guardar." },
+  { nome: "Milho-doce", cientifico: "Zea mays var. saccharata", categoria: "Fruto", icone: "🌽", epoca: "abr–mai (direta)", cicloDias: 80, espacamento: "25 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–10 dias a 20–25°C", colheita: "jul–set (leiteoso)", amigas: "Feijão-verde, abóbora, pepino", inimigas: "Tomate", problemas: "Passarinhos e lagarta-do-milho.", dicas: "Colhe quando os cabelos escurecem e o grão escoa leite branco ao apertar." },
+  { nome: "Painço", cientifico: "Panicum miliaceum", categoria: "Fruto", icone: "🌾", epoca: "mai–jun (direta)", cicloDias: 80, espacamento: "5 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "set–out", amigas: "Feijão, milho", inimigas: "—", problemas: "Pássaros nas panículas maduras.", dicas: "Cereal rápido e tolerante à seca, ótimo para solos pobres e quentes." },
+  { nome: "Sorgo", cientifico: "Sorghum bicolor", categoria: "Fruto", icone: "🌾", epoca: "abr–mai (direta)", cicloDias: 110, espacamento: "10 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Poaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "set–out", amigas: "Feijão, milho, abóbora", inimigas: "—", problemas: "Pássaros; germina mal em solo frio.", dicas: "O cereal da seca: aguenta verões que matam o milho; grão sem glúten." },
+  { nome: "Amaranto", cientifico: "Amaranthus cruentus", categoria: "Folha", icone: "🍃", epoca: "abr–jun (direta)", cicloDias: 90, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Amaranthaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "contínua (folhas) / outono (grão)", amigas: "Milho, feijão, cebola", inimigas: "—", problemas: "Ressemeia-se com facilidade.", dicas: "Folhas nutritivas como espinafre e grão pseudo-cereal rico em proteína." },
+  { nome: "Quinoa", cientifico: "Chenopodium quinoa", categoria: "Fruto", icone: "🌾", epoca: "mar–mai (direta)", cicloDias: 120, espacamento: "15 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Amaranthaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "ago–set", amigas: "Batata, feijão, milho", inimigas: "—", problemas: "Pássaros nas paniculas maduras; solos encharcados.", dicas: "Lava bem o grão antes de cozinhar (remove saponinas amargas); tolera frio e seca." },
+  { nome: "Cebola-verde", cientifico: "Allium fistulosum", categoria: "Raiz", icone: "🧅", epoca: "fev–set", cicloDias: 80, espacamento: "10 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Amaryllidaceae", tipoCiclo: "Perene", germinacao: "10–14 dias a 20–25°C", colheita: "contínua", amigas: "Cenoura, beterraba, camomila", inimigas: "Ervilha, feijão, fava", problemas: "Ferrugem alaranjada em tempo húmido.", dicas: "Não forma bolbo, colhe-se o molho inteiro; perene — corta e volta a brotar." },
+  { nome: "Alho-elefante", cientifico: "Allium ampeloprasum", categoria: "Raiz", icone: "🧄", epoca: "out–nov (dentes)", cicloDias: 180, espacamento: "15 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Amaryllidaceae", tipoCiclo: "Bianual", germinacao: "plantar dentes grandes no outono", colheita: "jun–jul", amigas: "Morango, tomate, cenoura", inimigas: "Ervilha, feijão, fava", problemas: "Ferrugem e podridão branca.", dicas: "Dentes gigantes de sabor suave a alho; colhe quando metade das folhas seca." },
+  { nome: "Raiz-forte", cientifico: "Armoracia rusticana", categoria: "Raiz", icone: "🫚", epoca: "primavera (pedaços de raiz)", cicloDias: 0, espacamento: "40 cm", profundidade: "5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Perene", germinacao: "não germina bem; usa pedaços de raiz", colheita: "inverno (raízes com 1–2 anos)", amigas: "Batata, ruibarbo", inimigas: "—", problemas: "Espalha-se como praga se deixares fragmentos.", dicas: "Para molho de raiz-forte ralado fresco; cultiva em canto controlado do jardim." },
+  { nome: "Abóbora-butternut", cientifico: "Cucurbita moschata", categoria: "Fruto", icone: "🎃", epoca: "abr–mai (direta)", cicloDias: 110, espacamento: "90 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "set–out", amigas: "Milho, feijão-verde, girassol", inimigas: "Batata", problemas: "Oídio no fim do verão; lesmas nos frutos jovens.", dicas: "Polpa doce e cremosa que aguenta meses; colhe com casca dura e pedúnculo seco." },
+  { nome: "Cabaça", cientifico: "Lagenaria siceraria", categoria: "Fruto", icone: "🍈", epoca: "abr–mai (direta)", cicloDias: 100, espacamento: "100 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "verão–outono", amigas: "Milho, feijão, girassol", inimigas: "Batata", problemas: "Oídio tardio; precisa de calor constante.", dicas: "Colhida jovem come-se como curgete; madura e seca vira vasilha artesanal." },
+  { nome: "Chila", cientifico: "Cucurbita ficifolia", categoria: "Fruto", icone: "🎃", epoca: "abr–mai (direta)", cicloDias: 120, espacamento: "120 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "out–nov", amigas: "Milho, feijão-verde", inimigas: "Batata", problemas: "Ramagem vigorosa pode sufocar vizinhas.", dicas: "A abóbora de cabelo-de-anjo: frutos listrados que guardam meses inteiros." },
+  { nome: "Tomate-cereja", cientifico: "Solanum lycopersicum var. cerasiforme", categoria: "Fruto", icone: "🍅", epoca: "fev–abr (viveiro)", cicloDias: 70, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "jun–out", amigas: "Manjericão, cenoura, salsa", inimigas: "Ervilha, funcho, batata", problemas: "Míldio e rachamento dos frutos com rega irregular.", dicas: "Produção contínua de petiscos doces; tutora bem — cresce mais que o tomate normal." },
+  { nome: "Pepino-limão", cientifico: "Cucumis sativus 'Lemon'", categoria: "Fruto", icone: "🥒", epoca: "mar–mai (direta)", cicloDias: 65, espacamento: "60 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Fácil", familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 20–25°C", colheita: "jun–set", amigas: "Milho, ervilha, feijão-verde", inimigas: "Batata", problemas: "Oídio e afídeos; amarga se faltar água.", dicas: "Redondo e amarelo como limão, crocante e doce; colhe pequeno, nunca amarelo-esverdeado velho." },
+  { nome: "Melão-cantaloupe", cientifico: "Cucumis melo var. cantalupensis", categoria: "Fruta", icone: "🍈", epoca: "mar–mai (direta)", cicloDias: 90, espacamento: "80 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 22–28°C", colheita: "jul–set", amigas: "Milho, girassol, rabanete", inimigas: "Batata", problemas: "Oídio e fusariose em solos húmidos.", dicas: "A rede na casca e o aroma denunciam a maturação; reduz a água no fim." },
+  { nome: "Couve-lombarda", cientifico: "Brassica oleracea var. capitata f. alba", categoria: "Folha", icone: "🥬", epoca: "fev–jul (viveiro)", cicloDias: 100, espacamento: "50 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "out–inverno", amigas: "Cebola, beterraba, hortelã", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta e hérnia das couves.", dicas: "Folhas tenras e enroladas, ideal para caldos e charutos; cabeças firmes ao tacto." },
+  { nome: "Alface-romana", cientifico: "Lactuca sativa var. longifolia", categoria: "Folha", icone: "🥬", epoca: "jan–set (escalonado)", cicloDias: 65, espacamento: "25 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Alta", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 15–20°C", colheita: "contínua", amigas: "Cenoura, rabanete, cebola", inimigas: "Salsa (tradição)", problemas: "Espiga com calor; lesmas no coração.", dicas: "A clássica das saladas César; ata levemente as folhas externas para branquear o miolo." },
+  { nome: "Espinafre-da-Nova-Zelândia", cientifico: "Tetragonia tetragonioides", categoria: "Folha", icone: "🍃", epoca: "mar–jun (direta)", cicloDias: 55, espacamento: "30 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Aizoaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 18–22°C", colheita: "contínua no verão", amigas: "Milho, feijão-verde", inimigas: "—", problemas: "Quase nenhum — tolera calor e seca como nenhum espinafre.", dicas: "Substituto do espinafre no verão quente; salpica as folhas jovens continuamente." },
+  { nome: "Serralha", cientifico: "Sonchus oleraceus", categoria: "Folha", icone: "🌿", epoca: "fev–set", cicloDias: 40, espacamento: "15 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "contínua (folhas jovens)", amigas: "Alface, cenoura", inimigas: "—", problemas: "Espiga e amarga depressa no verão.", dicas: "Verde silvestre comestível (pão-de-leite em Alentejo); colhe folhas antes de florir." },
+  { nome: "Mostarda-negra", cientifico: "Brassica nigra", categoria: "Folha", icone: "🌿", epoca: "mar–mai", cicloDias: 60, espacamento: "25 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "folhas: contínua / sementes: verão", amigas: "Ervilha, feijão-verde, cenoura", inimigas: "—", problemas: "Ressemeia-se facilmente.", dicas: "Sementes para mostarda caseira; folhas novas picantes para saladas e refogados." },
+  { nome: "Manjericão-limão", cientifico: "Ocimum × citriodorum", categoria: "Aromática", icone: "🍋", epoca: "mar–mai (viveiro)", cicloDias: 60, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 20–25°C", colheita: "verão (contínua)", amigas: "Tomate, pimento", inimigas: "Rúcula, arruda", problemas: "Míldio em tempo frio e húmido.", dicas: "Aroma a limão sem os plantar juntos; belisca as pontas para ramificar sempre." },
+  { nome: "Manjericão-tailandês", cientifico: "Ocimum basilicum var. thyrsiflora", categoria: "Aromática", icone: "🌿", epoca: "mar–mai (viveiro)", cicloDias: 65, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 20–25°C", colheita: "verão (contínua)", amigas: "Pimento, tomate, beringela", inimigas: "Rúcula, arruda", problemas: "Geadas matam-no; míldio com humidade.", dicas: "O manjericão do caril verde tailandês, com notas de anis; colhe antes de florir." },
+  { nome: "Hortelã-pimenta", cientifico: "Mentha × piperita", categoria: "Aromática", icone: "🍃", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Alta", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "não germina fiel; usa divisão", colheita: "primavera–outono", amigas: "Couves, tomate", inimigas: "Salsa (tradição)", problemas: "Ferrugem nas folhas em tempo húmido.", dicas: "Cultiva em vaso ou com barreiras — espalha-se por estolões como a hortelã comum." },
+];
+
+/* Quinta remessa — 33 novas culturas de horta (hortícolas, PANC e fruteiras). */
+const PLANTAS_WIKI_LOTE5 = [
+  { nome: "Salsão-rábano", cientifico: "Apium graveolens var. rapaceum", categoria: "Raiz", icone: "🫚", epoca: "fev–abr (viveiro)", cicloDias: 120, espacamento: "40 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Apiaceae", tipoCiclo: "Bianual", germinacao: "14–21 dias a 18–22°C (precisa de luz)", colheita: "out–inverno", amigas: "Cebola, tomate, couves", inimigas: "Cenoura em excesso, salsa", problemas: "Germinação lenta e irregular; raízes racham com rega irregular.", dicas: "O primo-roxo do aipo: come-se a raiz grossa e crocante, ótima para sopas e purés." },
+  { nome: "Erva-de-Santa-Maria", cientifico: "Dysphania ambrosioides", categoria: "Aromática", icone: "🌿", epoca: "primavera", cicloDias: 80, espacamento: "40 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Amaranthaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C", colheita: "contínua (folhas)", amigas: "Tomate, feijão", inimigas: "—", problemas: "Ressemeia-se com facilidade.", dicas: "O paico das cozinhas mexicanas: poucas folhas bastam, o sabor é intenso." },
+  { nome: "Ora-pro-nóbis", cientifico: "Pereskia aculeata", categoria: "Folha", icone: "🍃", epoca: "primavera (estacas)", cicloDias: 0, espacamento: "80 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Média", familia: "Cactaceae", tipoCiclo: "Perene", germinacao: "estacas enraizadas", colheita: "contínua (folhas novas)", amigas: "Milho, girassol (suporte)", inimigas: "—", problemas: "Espinhos nas hastes: colhe com luvas.", dicas: "Treliça comestível riquíssima em proteína; as folhas cozinham-se como espinafre." },
+  { nome: "Peixinho-da-horta", cientifico: "Stachys byzantina", categoria: "Folha", icone: "🌿", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "30 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "divisão de touceiras", colheita: "primavera–verão (folhas)", amigas: "Morango, tomate", inimigas: "—", problemas: "Apodrece as folhas se o solo ficar encharcado.", dicas: "Folhas aveludadas que, empanadas e fritas, sabem a peixe — daí o nome." },
+  { nome: "Taioba", cientifico: "Xanthosoma sagittifolium", categoria: "Raiz", icone: "🍃", epoca: "primavera (rizomas)", cicloDias: 270, espacamento: "60 cm", profundidade: "8 cm", sol: "Meia-sombra", agua: "Alta", dificuldade: "Difícil", familia: "Araceae", tipoCiclo: "Perene", germinacao: "rizomas com gemas", colheita: "outono–inverno (1 ano+, sem geada)", amigas: "Couve, abobrinha", inimigas: "—", problemas: "Folhas cruas irritam a boca — comer sempre cozinhadas.", dicas: "PANC brasileira de folhas grandes tipo couve; em Portugal só em clima ameno e abrigado." },
+  { nome: "Araruta", cientifico: "Maranta arundinacea", categoria: "Raiz", icone: "🫚", epoca: "primavera (rizomas)", cicloDias: 300, espacamento: "40 cm", profundidade: "6 cm", sol: "Meia-sombra", agua: "Alta", dificuldade: "Difícil", familia: "Marantaceae", tipoCiclo: "Perene", germinacao: "rizomas", colheita: "9–12 meses após plantação", amigas: "Gengibre, cúrcuma", inimigas: "—", problemas: "Geadas matam-na; precisa de calor constante.", dicas: "Da raiz extrai-se a fécula araruta; curiosa para colecionadores de PANC em vaso." },
+  { nome: "Rabanete-melancia", cientifico: "Raphanus sativus var. watermelon", categoria: "Raiz", icone: "🍉", epoca: "ago–set e mar–abr", cicloDias: 60, espacamento: "10 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "5–10 dias a 18–22°C", colheita: "out–nov e primavera", amigas: "Ervilha, alface, cenoura", inimigas: "Batata", problemas: "Solos compactados deformam a raiz.", dicas: "Por fora é nabo branco, por dentro é rosa-choque como melancia — salada arco-íris." },
+  { nome: "Vinagreira", cientifico: "Hibiscus sabdariffa", categoria: "Fruta", icone: "🌺", epoca: "fev–abr (viveiro)", cicloDias: 150, espacamento: "80 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Malvaceae", tipoCiclo: "Anual", germinacao: "14–21 dias a 20–25°C", colheita: "out–nov (cálices)", amigas: "Feijão, amendoim", inimigas: "—", problemas: "Não tolera geadas nem solo frio.", dicas: "Os cálices vermelhos fazem o chá de hibisco; planta ornamental e comestível." },
+  { nome: "Giló", cientifico: "Solanum aethiopicum", categoria: "Fruto", icone: "🫒", epoca: "fev–mar (viveiro)", cicloDias: 90, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C", colheita: "verão–outono", amigas: "Tomate, pimento, manjericão", inimigas: "Ervilha, funcho", problemas: "Amarga se colhido demasiado maduro.", dicas: "O jiló brasileiro, primo da beringela; colhe verde e firme, ainda pequeno." },
+  { nome: "Pimenta-cambuci", cientifico: "Capsicum baccatum", categoria: "Fruto", icone: "🫑", epoca: "jan–mar (viveiro)", cicloDias: 90, espacamento: "50 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Solanaceae", tipoCiclo: "Anual", germinacao: "14–21 dias a 20–25°C", colheita: "verão–outono", amigas: "Tomate, manjericão, cebola", inimigas: "Ervilha, funcho", problemas: "Germinação lenta; pulgões no verão.", dicas: "Forma de sino e sabor suave a pimento; ótima recheada ou em conservas." },
+  { nome: "Cará-moela", cientifico: "Dioscorea bulbifera", categoria: "Raiz", icone: "🥔", epoca: "primavera (bulbilhos)", cicloDias: 240, espacamento: "60 cm", profundidade: "8 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Dioscoreaceae", tipoCiclo: "Perene", germinacao: "bulbilhos aéreos e tubérculos", colheita: "out–nov", amigas: "Milho (suporte vivo)", inimigas: "—", problemas: "Trepadeira vigorosa: precisa de suporte alto.", dicas: "Dá batatas do ar nas axilas das folhas; as subterrâneas colhem-se no inverno." },
+  { nome: "Lótus", cientifico: "Nelumbo nucifera", categoria: "Raiz", icone: "🪷", epoca: "primavera (rizomas em água)", cicloDias: 180, espacamento: "100 cm", profundidade: "10 cm", sol: "Sol pleno", agua: "Alta (vive na água)", dificuldade: "Difícil", familia: "Nelumbonaceae", tipoCiclo: "Perene", germinacao: "sementes escarificadas ou rizomas", colheita: "inverno (rizomas)", amigas: "—", inimigas: "—", problemas: "Exige tanque/charco e clima quente.", dicas: "Para hortas aquáticas: rizomas crocantes da cozinha asiática e flores ornamentais." },
+  { nome: "Wasabi", cientifico: "Eutrema japonicum", categoria: "Raiz", icone: "🟢", epoca: "primavera (mudas)", cicloDias: 600, espacamento: "30 cm", profundidade: "3 cm", sol: "Sombra", agua: "Alta", dificuldade: "Difícil", familia: "Brassicaceae", tipoCiclo: "Perene", germinacao: "mudas; semente irregular", colheita: "18–24 meses", amigas: "—", inimigas: "—", problemas: "Detesta calor seco e sol direto; ciclo muito longo.", dicas: "O wasabi verdadeiro é de Ribeira fresca e corrente — curiosidade para climas amenos." },
+  { nome: "Salicórnia", cientifico: "Salicornia europaea", categoria: "Folha", icone: "🌱", epoca: "abr–mai (direta)", cicloDias: 60, espacamento: "15 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Alta (água salgada)", dificuldade: "Média", familia: "Amaranthaceae", tipoCiclo: "Anual", germinacao: "10–20 dias em solo salino húmido", colheita: "verão (pontas jovens)", amigas: "—", inimigas: "—", problemas: "Precisa de salinidade para prosperar.", dicas: "O 'espargo do mar': crocante e salgada, para solos salinos onde nada mais cresce." },
+  { nome: "Funcho-marinho", cientifico: "Crithmum maritimum", categoria: "Aromática", icone: "☘️", epoca: "primavera", cicloDias: 0, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Baixa (água salgada tolera)", dificuldade: "Fácil", familia: "Apiaceae", tipoCiclo: "Perene", germinacao: "14–21 dias a 18–22°C", colheita: "contínua (folhas)", amigas: "Couves, tomate", inimigas: "—", problemas: "Quase nenhum em solos pobres e secos.", dicas: "Afinca-se nos penhascos do litoral português; folhas em conserva sabem a azeitona verde." },
+  { nome: "Elicriso", cientifico: "Helichrysum italicum", categoria: "Aromática", icone: "🌼", epoca: "primavera (estacas)", cicloDias: 0, espacamento: "40 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "difícil; usa estacas", colheita: "primavera–verão (ramos floridos)", amigas: "Lavanda, alecrim", inimigas: "—", problemas: "Apodrece em solos encharcados no inverno.", dicas: "A 'planta de caril': cheira a especiaria exótica e enche o jardim mediterrânico de cor." },
+  { nome: "Artemísia", cientifico: "Artemisia vulgaris", categoria: "Aromática", icone: "🌿", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "60 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "difícil; usa divisão", colheita: "primavera–verão (folhas)", amigas: "Couves, cenoura", inimigas: "—", problemas: "Alastra bastante se não a controlares.", dicas: "Repelente tradicional de pragas nas couves; chá amargo digestivo de antigamente." },
+  { nome: "Losna", cientifico: "Artemisia absinthium", categoria: "Aromática", icone: "🌿", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "60 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "difícil; usa divisão", colheita: "primavera–verão", amigas: "Couves, groselha", inimigas: "—", problemas: "Amargor extremo; pode inibir plantas vizinhas.", dicas: "Planta de bordadura medicinal (o absinto): só em pequenas quantidades na cozinha." },
+  { nome: "Poejo", cientifico: "Mentha pulegium", categoria: "Aromática", icone: "🍃", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "40 cm", profundidade: "0,3 cm", sol: "Sol / meia-sombra", agua: "Alta", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Perene", germinacao: "divisão de estolões", colheita: "contínua", amigas: "Couves, tomate", inimigas: "—", problemas: "Tóxico em quantidades grandes (óleo essencial).", dicas: "O poejo da açorda alentejana; gosta de solos húmidos à beira de água." },
+  { nome: "Tanaceto", cientifico: "Tanacetum vulgare", categoria: "Aromática", icone: "🌼", epoca: "primavera (divisão)", cicloDias: 0, espacamento: "50 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "10–20 dias a 18–22°C", colheita: "verão (flores)", amigas: "Couves, fruteiras", inimigas: "Couves em excesso (alelopatia leve)", problemas: "Tóxico se ingerido; mantém fora do alcance das crianças.", dicas: "Repelente natural clássico plantado nos cantos da horta; flores amarelas em escudo." },
+  { nome: "Alcaravia", cientifico: "Carum carvi", categoria: "Aromática", icone: "🌿", epoca: "mar–abr e ago", cicloDias: 90, espacamento: "20 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Apiaceae", tipoCiclo: "Bianual", germinacao: "14–21 dias a 18–22°C", colheita: "verão do 2.º ano (sementes)", amigas: "Ervilha, feijão, rabanete", inimigas: "Endro", problemas: "Sementes caem depressa quando maduras.", dicas: "Sementes para pão e queijos; colhe os umbelas ainda castanhos, antes de soltarem." },
+  { nome: "Shiso", cientifico: "Perilla frutescens", categoria: "Aromática", icone: "🍃", epoca: "abr–jun (direta)", cicloDias: 70, espacamento: "30 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Lamiaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C", colheita: "contínua (folhas)", amigas: "Tomate, couves", inimigas: "—", problemas: "Ressemeia-se; perde sabor com calor extremo pelo fim do ciclo.", dicas: "A erva japonesa da cozinha asiática: folhas verdes ou roxas, sabor de hortelã e limão." },
+  { nome: "Pitanga", cientifico: "Eugenia uniflora", categoria: "Fruta", icone: "🍒", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "200 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Myrtaceae", tipoCiclo: "Perene", germinacao: "sementes frescas, 2–4 semanas", colheita: "primavera–verão", amigas: "—", inimigas: "—", problemas: "Sensível a geadas fortes no interior norte.", dicas: "Cerejinha brasileira de sabor agridoce tropical; arbusto ornamental e frutífero." },
+  { nome: "Jabuticaba", cientifico: "Plinia cauliflora", categoria: "Fruta", icone: "🫐", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "300 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Difícil", familia: "Myrtaceae", tipoCiclo: "Perene", germinacao: "sementes frescas (planta de vaso)", colheita: "8–15 anos após plantar", amigas: "—", inimigas: "—", problemas: "Produção muito tardia; geadas matam plantas jovens.", dicas: "A árvore que dá frutos no tronco: curiosidade de colecionador, paciência de monge." },
+  { nome: "Grumixama", cientifico: "Eugenia brasiliensis", categoria: "Fruta", icone: "🍒", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "250 cm", profundidade: "2 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Média", familia: "Myrtaceae", tipoCiclo: "Perene", germinacao: "sementes frescas", colheita: "primavera–verão", amigas: "Pitanga, araçá", inimigas: "—", problemas: "Crescimento lento; protege de geadas jovens.", dicas: "Cereja brasileira roxa e doce; prima da pitanga, ideal para climas amenos do sul." },
+  { nome: "Uvaia", cientifico: "Eugenia pyriformis", categoria: "Fruta", icone: "🍈", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "250 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Myrtaceae", tipoCiclo: "Perene", germinacao: "sementes frescas", colheita: "verão–outono", amigas: "Pitanga, jabuticaba", inimigas: "—", problemas: "Frutos muito perecíveis: colhe e come logo.", dicas: "Sabor a pêssego agridoce; fruta rara e delicada da Mata Atlântica brasileira." },
+  { nome: "Araçá", cientifico: "Psidium cattleianum", categoria: "Fruta", icone: "🍎", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "200 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Myrtaceae", tipoCiclo: "Perene", germinacao: "sementes frescas", colheita: "outono–inverno", amigas: "Pitanga, goiabeira", inimigas: "—", problemas: "Pode tornar-se invasivo em zonas húmidas.", dicas: "Goiaba pequena e aromática dos Açores e Madeira; floresce no inverno ameno." },
+  { nome: "Goiabeira", cientifico: "Psidium guajava", categoria: "Fruta", icone: "🍐", epoca: "primavera (mudas enxertadas)", cicloDias: 0, espacamento: "300 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Myrtaceae", tipoCiclo: "Perene", germinacao: "sementes (lentas); prefere enxertia", colheita: "verão–outono", amigas: "Araçá, pitanga", inimigas: "—", problemas: "Geadas abaixo de -3°C danificam-na.", dicas: "A goiaba clássica dos trópicos; em Portugal só no sul ou em vaso protegido." },
+  { nome: "Acerola", cientifico: "Malpighia emarginata", categoria: "Fruta", icone: "🍒", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "200 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Malpighiaceae", tipoCiclo: "Perene", germinacao: "sementes frescas", colheita: "primavera–outono", amigas: "—", inimigas: "—", problemas: "Intolerante a geadas; frutos muito perecíveis.", dicas: "Recordista de vitamina C: cerejinha azeda tropical para sumos e geleias." },
+  { nome: "Romãzeira", cientifico: "Punica granatum", categoria: "Fruta", icone: "🔴", epoca: "inverno (estacas/mudas)", cicloDias: 0, espacamento: "300 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Lythraceae", tipoCiclo: "Perene", germinacao: "estacas lenhosas no inverno", colheita: "outono", amigas: "Figueira, oliveira", inimigas: "—", problemas: "Solos encharcados racham os frutos.", dicas: "Arbusto mediterrânico rústico: flores vermelhas na primavera e romãs no outono." },
+  { nome: "Feijão-guandu", cientifico: "Cajanus cajan", categoria: "Leguminosa", icone: "🫘", epoca: "abr–mai (direta)", cicloDias: 150, espacamento: "50 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C", colheita: "out–nov (grão seco)", amigas: "Milho, mandioca, abóbora", inimigas: "Alho, cebola", problemas: "Ciclo longo; geadas cortam-no.", dicas: "Arbusto leguminoso das 'Três Irmãs' tropicais: fixa azoto e aguenta seca severa." },
+  { nome: "Feijão-de-lima", cientifico: "Phaseolus lunatus", categoria: "Leguminosa", icone: "🫘", epoca: "mai–jun (direta)", cicloDias: 85, espacamento: "25 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "ago–out", amigas: "Milho, cenoura, rabanete", inimigas: "Alho, cebola, funcho", problemas: "Sensível a geadas e solos frios.", dicas: "Grãos grandes e manteigosos ('feijão-manteiga'); colhe as vagens inchadas." },
+  { nome: "Melão-de-são-caetano", cientifico: "Momordica charantia", categoria: "Fruto", icone: "🥒", epoca: "abr–mai (direta)", cicloDias: 70, espacamento: "60 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Cucurbitaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C", colheita: "verão–outono", amigas: "Milho, feijão, girassol (suporte)", inimigas: "—", problemas: "Amargor intenso: colher jovem e firme.", dicas: "O melão amargo asiático e brasileiro: trepador vigoroso para latadas quentes." },
+];
+
+/* Sexta remessa — 33 novas (leguminosas, oleaginosas e fruteiras de quintal). */
+const PLANTAS_WIKI_LOTE6 = [
+  { nome: "Rutaba", cientifico: "Brassica napus var. napobrassica", categoria: "Raiz", icone: "🫜", epoca: "mai–jun (direta)", cicloDias: 120, espacamento: "25 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Bianual", germinacao: "7–14 dias a 18–22°C", colheita: "out–inverno", amigas: "Cebola, beterraba, hortelã", inimigas: "Morango, tomate, feijão-verde", problemas: "Hérnia das couves em solos ácidos; lagarta-da-couve.", dicas: "O nabo-sueco gigante: colhe as raízes roxas ainda tenras, antes de lenhificarem." },
+  { nome: "Ervilha-de-cheiro", cientifico: "Lathyrus odoratus", categoria: "Flor", icone: "🌸", epoca: "fev–abr e out (direta)", cicloDias: 80, espacamento: "25 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 15–20°C (demolhar 24h)", colheita: "primavera–verão (flores)", amigas: "Couves, pepino, milho (suporte)", inimigas: "Alho, cebola", problemas: "Sementes tóxicas: não comer, só ornamental.", dicas: "Perfume intenso nas tardes de verão; colhe flores semanalmente para florir mais." },
+  { nome: "Chícharo", cientifico: "Lathyrus sativus", categoria: "Leguminosa", icone: "🫘", epoca: "fev–mar (direta)", cicloDias: 100, espacamento: "15 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 15–20°C", colheita: "jun–jul (grão seco)", amigas: "Cereais, batata, cenoura", inimigas: "Alho, cebola", problemas: "Grão consumido em excesso e cru é tóxico — cozinha sempre bem.", dicas: "Leguminosa rústica do sul da Europa, tolera seca e solos pobres como poucas." },
+  { nome: "Tremoço", cientifico: "Lupinus albus", categoria: "Leguminosa", icone: "🌼", epoca: "out–nov e fev–mar", cicloDias: 110, espacamento: "20 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 15–20°C", colheita: "jun–jul (grão seco)", amigas: "Batata, cereais, couves", inimigas: "Alho, cebola", problemas: "Grão amargo precisa de demolha prolongada antes de comer.", dicas: "Adubo verde poderoso: fixa azoto e solta solos compactados com a raiz pivotante." },
+  { nome: "Feijão-mungo", cientifico: "Vigna radiata", categoria: "Leguminosa", icone: "🫛", epoca: "mai–jun (direta)", cicloDias: 70, espacamento: "15 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "jul–set", amigas: "Milho, cenoura, pepino", inimigas: "Alho, cebola, funcho", problemas: "Não tolera solo frio nem geadas.", dicas: "Os rebentos de soja caseiros fazem-se com estas sementes em 3–5 dias à janela." },
+  { nome: "Feijão-adzuki", cientifico: "Vigna angularis", categoria: "Leguminosa", icone: "🫘", epoca: "mai–jun (direta)", cicloDias: 90, espacamento: "20 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Fabaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 20–25°C", colheita: "set–out (grão seco)", amigas: "Milho, abóbora, cenoura", inimigas: "Alho, cebola", problemas: "Geadas cortam-no; solos encharcados apodrecem-no.", dicas: "O feijão vermelho doce da doçaria japonesa; tolera melhor o calor que o feijão comum." },
+  { nome: "Linhaça", cientifico: "Linum usitatissimum", categoria: "Fruto", icone: "🌿", epoca: "mar–abr (direta)", cicloDias: 100, espacamento: "5 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Linaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "jun–jul (sementes)", amigas: "Batata, cenoura, linho consorciado", inimigas: "—", problemas: "Quase nenhuns: planta rústica e pouco exigente.", dicas: "Flores azuis efémeras e sementes de ómega-3; semeia denso para fibra ou esparso para grão." },
+  { nome: "Gergelim", cientifico: "Sesamum indicum", categoria: "Fruto", icone: "🌾", epoca: "mai–jun (direta)", cicloDias: 110, espacamento: "20 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Média", familia: "Pedaliaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 22–28°C", colheita: "set–out (cápsulas secas)", amigas: "Amendoim, milho", inimigas: "—", problemas: "Exige calor para germinar; geadas matam-no.", dicas: "Sementes para tahini e pão; colhe quando as cápsulas começam a abrir por baixo." },
+  { nome: "Mostarda-branca", cientifico: "Sinapis alba", categoria: "Folha", icone: "🌿", epoca: "mar–set", cicloDias: 45, espacamento: "15 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Brassicaceae", tipoCiclo: "Anual", germinacao: "7–14 dias a 18–22°C", colheita: "folhas: contínua / sementes: verão", amigas: "Ervilha, feijão-verde, cenoura", inimigas: "—", problemas: "Altica e pulgões em tempo seco.", dicas: "Folhas jovens picantes e sementes para mostarda caseira; ótimo adubo verde rápido." },
+  { nome: "Manjericão-sagrado", cientifico: "Ocimum tenuiflorum", categoria: "Aromática", icone: "🌿", epoca: "mar–mai (viveiro)", cicloDias: 70, espacamento: "30 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Lamiaceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 20–25°C", colheita: "verão–outono", amigas: "Tomate, pimento (proteger do frio)", inimigas: "Rúcula, arruda", problemas: "Muito sensível a geadas; míldio com humidade.", dicas: "O tulsi indiano: folhas para chás e medicina ayurvédica, aroma a cravinho." },
+  { nome: "Camomila", cientifico: "Matricaria chamomilla", categoria: "Flor", icone: "🌼", epoca: "mar–abr e set", cicloDias: 70, espacamento: "20 cm", profundidade: "0,3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Anual", germinacao: "10–20 dias a 18–22°C (precisa de luz)", colheita: "primavera–verão (flores)", amigas: "Couves, cebola, maçã", inimigas: "—", problemas: "Quase nenhuns; ressemeia-se com alegria.", dicas: "O chá calmante clássico: colhe as cabeças ao meio-dia, seca à sombra." },
+  { nome: "Valeriana", cientifico: "Valeriana officinalis", categoria: "Aromática", icone: "🌸", epoca: "primavera", cicloDias: 0, espacamento: "40 cm", profundidade: "0,5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Caprifoliaceae", tipoCiclo: "Perene", germinacao: "10–20 dias a 18–22°C", colheita: "raízes no outono do 2.º ano", amigas: "Couves, ervilha, tomate", inimigas: "—", problemas: "Raiz com cheiro forte atrai gatos!", dicas: "Planta medicinal clássica para o sono; flores brancas rosadas muito aromáticas." },
+  { nome: "Equinácea", cientifico: "Echinacea purpurea", categoria: "Flor", icone: "🌺", epoca: "primavera", cicloDias: 0, espacamento: "40 cm", profundidade: "0,5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Asteraceae", tipoCiclo: "Perene", germinacao: "14–28 dias a 20–22°C", colheita: "verão (flores/raízes)", amigas: "Tomate, couves, girassol", inimigas: "—", problemas: "Poucos; vive muitos anos no mesmo sítio.", dicas: "Íman de borboletas e abelhas; tinturas para defesas no inverno, segundo a tradição." },
+  { nome: "Sabugueiro", cientifico: "Sambucus nigra", categoria: "Fruta", icone: "🫐", epoca: "inverno (estacas)", cicloDias: 0, espacamento: "250 cm", profundidade: "5 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Adoxaceae", tipoCiclo: "Perene", germinacao: "difícil; usa estacas lenhosas", colheita: "mai (flores) / ago–set (bagas cozidas)", amigas: "Couves, cebola, hortelã", inimigas: "—", problemas: "Bagas cruas e folhas são tóxicas — cozinhar sempre.", dicas: "Árvore/arbuto do xarope de sabugueiro; flores em rodelas fritas são um petisco." },
+  { nome: "Espinheiro-marítimo", cientifico: "Hippophae rhamnoides", categoria: "Fruta", icone: "🍊", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "200 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Média", familia: "Elaeagnaceae", tipoCiclo: "Perene", germinacao: "difícil; compra mudas macho+fêmea", colheita: "outono (bagas ácidas)", amigas: "—", inimigas: "—", problemas: "Espinhos nas colheitas: usa luvas grossas.", dicas: "Bagas laranja riquíssimas em vitamina C; fixa azoto e tolera solos pobres e salgados." },
+  { nome: "Kiwi", cientifico: "Actinidia deliciosa", categoria: "Fruta", icone: "🥝", epoca: "primavera (mudas enxertadas)", cicloDias: 0, espacamento: "400 cm", profundidade: "10 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Difícil", familia: "Actinidiaceae", tipoCiclo: "Perene", germinacao: "não semear; usa plantas enxertadas", colheita: "out–nov", amigas: "Citrus jovens, ervas aromáticas", inimigas: "—", problemas: "Precisa macho+fêmea e tutoramento forte; geadas tardias queimam rebentos.", dicas: "O Minho é a capital portuguesa do kiwi; rega regular e poda anual são obrigação." },
+  { nome: "Maracujá", cientifico: "Passiflora edulis", categoria: "Fruta", icone: "🌺", epoca: "primavera (semente fresca)", cicloDias: 0, espacamento: "300 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Passifloraceae", tipoCiclo: "Perene", germinacao: "14–30 dias a 20–25°C", colheita: "verão–outono", amigas: "Feijão-de-lima, girassol", inimigas: "—", problemas: "Geadas cortam-no; Madeira/Açores e sul abrigado são o seu lugar.", dicas: "Trepadeira vigorosa para latadas: poliniza melhor com abelhas grandes presentes." },
+  { nome: "Maracujá-doce", cientifico: "Passiflora alata", categoria: "Fruta", icone: "🍈", epoca: "primavera (semente fresca)", cicloDias: 0, espacamento: "300 cm", profundidade: "1 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Passifloraceae", tipoCiclo: "Perene", germinacao: "14–30 dias a 20–25°C", colheita: "verão–outono", amigas: "Feijão-de-lima, girassol", inimigas: "—", problemas: "Igual ao maracujá roxo: frio é o limite.", dicas: "Frutos maiores e muito doces; flor em cruz espetacular, ótimo para muros quentes." },
+  { nome: "Tamareira", cientifico: "Phoenix dactylifera", categoria: "Fruta", icone: "🌴", epoca: "primavera (sementes/mudas)", cicloDias: 0, espacamento: "600 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Difícil", familia: "Arecaceae", tipoCiclo: "Perene", germinacao: "lenta; prefere mudas", colheita: "outono (tâmaras maduras)", amigas: "Romãzeira, oliveira", inimigas: "—", problemas: "Só produz bem com verões longos e muito quentes.", dicas: "Palmeira clássica do Algarve: precisa macho+fêmea e paciência de anos." },
+  { nome: "Figueira", cientifico: "Ficus carica", categoria: "Fruta", icone: "🌿", epoca: "inverno (estacas)", cicloDias: 0, espacamento: "400 cm", profundidade: "10 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Moraceae", tipoCiclo: "Perene", germinacao: "estacas lenhosas no inverno", colheita: "verão–início outono", amigas: "Louro, alecrim, hortelã", inimigas: "—", problemas: "Raízes fortes levantam pavimentos; rega irregular racha os figos.", dicas: "Árvore mediterrânica emblemática: dois tipos de figo por ano nas variedades bíferas." },
+  { nome: "Oliveira", cientifico: "Olea europaea", categoria: "Fruta", icone: "🫒", epoca: "primavera (estacas/mudas)", cicloDias: 0, espacamento: "500 cm", profundidade: "10 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Oleaceae", tipoCiclo: "Perene", germinacao: "difícil; usa estacas/varejas", colheita: "out–nov (azeite/azeitonas)", amigas: "Figueira, lavanda, alecrim", inimigas: "—", problemas: "Solos encharcados apodrecem as raízes.", dicas: "A rainha do Mediterrâneo: poda leve anual e colheita antes da maturação total para azeite." },
+  { nome: "Amendoeira", cientifico: "Prunus amygdalus", categoria: "Fruta", icone: "🌸", epoca: "primavera (enxertia)", cicloDias: 0, espacamento: "500 cm", profundidade: "10 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Média", familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "não semear; usa plantas enxertadas", colheita: "fim verão–outono", amigas: "Lavanda, alecrim, tomilho", inimigas: "—", problemas: "Geadas tardias queimam a floração branca rosada.", dicas: "Florece no fim do inverno: planta onde as geadas tardias não a atinjam." },
+  { nome: "Nogueira", cientifico: "Juglans regia", categoria: "Fruta", icone: "🌰", epoca: "outono (sementes)", cicloDias: 0, espacamento: "800 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Difícil", familia: "Juglandaceae", tipoCiclo: "Perene", germinacao: "sementes estratificadas no frio", colheita: "outono", amigas: "Couves, beterraba (longe da copa)", inimigas: "Feijão, tomate (juglona no solo)", problemas: "Demora anos a produzir; sombra densa sob a copa.", dicas: "Árvore majestosa para a vida inteira: a sombra e a juglona mandam no que cresce à volta." },
+  { nome: "Aveleira", cientifico: "Corylus avellana", categoria: "Fruta", icone: "🐿️", epoca: "outono (avelãs)", cicloDias: 0, espacamento: "300 cm", profundidade: "4 cm", sol: "Sol / meia-sombra", agua: "Moderada", dificuldade: "Fácil", familia: "Betulaceae", tipoCiclo: "Perene", germinacao: "estratificação fria 3 meses", colheita: "set–out", amigas: "Framboesa, groselha, sabugueiro", inimigas: "—", problemas: "Esquilos colhem antes de ti!", dicas: "Arbusto das sebes tradicionais: varetas flexíveis serviam para cestaria e tutores." },
+  { nome: "Castanheiro", cientifico: "Castanea sativa", categoria: "Fruta", icone: "🌰", epoca: "outono (sementes)", cicloDias: 0, espacamento: "800 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Fácil", familia: "Fagaceae", tipoCiclo: "Perene", germinacao: "sementes frescas no outono", colheita: "out–nov", amigas: "Aveleira, mirtilo, hortelã", inimigas: "—", problemas: "Doença da tinta em solos encharcados; ouriços picam.", dicas: "A árvore do magusto português: produz durante séculos e adora solos ácidos." },
+  { nome: "Medronheiro", cientifico: "Arbutus unedo", categoria: "Fruta", icone: "🍒", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "300 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Ericaceae", tipoCiclo: "Perene", germinacao: "difícil; usa mudas", colheita: "out–dez (medronhos maduros)", amigas: "Alecrim, tomilho, lavanda", inimigas: "—", problemas: "Crescimento inicial lento.", dicas: "Flores e frutos ao mesmo tempo no outono: o medronho do licor artesanal alentejano." },
+  { nome: "Alfarrobeira", cientifico: "Ceratonia siliqua", categoria: "Fruta", icone: "🫘", epoca: "primavera (mudas)", cicloDias: 0, espacamento: "600 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Fabaceae", tipoCiclo: "Perene", germinacao: "demolha 24h; lenta", colheita: "set–out (vagens)", amigas: "Oliveira, amendoeira", inimigas: "—", problemas: "Só produz bem com macho+fêmea próximos.", dicas: "Árvore algarvia de sequeiro: vagens doces para farinha e alimento de animais." },
+  { nome: "Cornus", cientifico: "Cornus mas", categoria: "Fruta", icone: "🔴", epoca: "inverno (mudas)", cicloDias: 0, espacamento: "300 cm", profundidade: "3 cm", sol: "Sol pleno", agua: "Baixa", dificuldade: "Fácil", familia: "Cornaceae", tipoCiclo: "Perene", germinacao: "estratificação longa; usa mudas", colheita: "fim verão–outono", amigas: "Amora, sabugueiro", inimigas: "—", problemas: "Crescimento inicial muito lento.", dicas: "O corniso de frutos vermelhos azedos: flores amarelas no fim do inverno." },
+  { nome: "Marmeleiro", cientifico: "Cydonia oblonga", categoria: "Fruta", icone: "🍐", epoca: "inverno (enxertia)", cicloDias: 0, espacamento: "400 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "não semear; usa plantas enxertadas", colheita: "out–nov", amigas: "Pereia, macieira, lavanda", inimigas: "—", problemas: "Pedrado dos frutos em solos calcários pobres.", dicas: "Para marmelada de outono: frutos amarelos e perfumados que pedem cozedura longa." },
+  { nome: "Nespereira", cientifico: "Eriobotrya japonica", categoria: "Fruta", icone: "🍊", epoca: "primavera (sementes frescas)", cicloDias: 0, espacamento: "400 cm", profundidade: "2 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "sementes frescas, 1–2 meses", colheita: "primavera (nêsperas)", amigas: "Figueira, citrinos", inimigas: "—", problemas: "Geadas queimam flor e fruto novo no inverno.", dicas: "Fruta de inverno-primavera quando quase nada mais dá fruta fresca no quintal." },
+  { nome: "Caqui", cientifico: "Diospyros kaki", categoria: "Fruta", icone: "🟠", epoca: "inverno (enxertia)", cicloDias: 0, espacamento: "500 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Ebenaceae", tipoCiclo: "Perene", germinacao: "não semear fiel; usa enxertia", colheita: "out–nov", amigas: "Figueira, marmeleiro", inimigas: "—", problemas: "Variedades adstringentes só amadurecem após geada.", dicas: "Árvore de outono dourado: frutos laranja pendurados mesmo depois da queda das folhas." },
+  { nome: "Macieira", cientifico: "Malus domestica", categoria: "Fruta", icone: "🍎", epoca: "inverno (enxertia)", cicloDias: 0, espacamento: "350 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "não semear fiel; usa plantas enxertadas", colheita: "verão–outono conforme a variedade", amigas: "Lavanda, nasturtium (capuchinha), hortelã", inimigas: "Batata, tomate (doenças partilhadas)", problemas: "Míldio e afídeos; precisa de polinizador de outra variedade.", dicas: "A rainha dos pomares: variedades de verão a inverno para colher o ano quase todo." },
+  { nome: "Pereira", cientifico: "Pyrus communis", categoria: "Fruta", icone: "🍐", epoca: "inverno (enxertia)", cicloDias: 0, espacamento: "400 cm", profundidade: "5 cm", sol: "Sol pleno", agua: "Moderada", dificuldade: "Média", familia: "Rosaceae", tipoCiclo: "Perene", germinacao: "não semear fiel; usa plantas enxertadas", colheita: "verão–outono", amigas: "Macieira, lavanda, capuchinha", inimigas: "Batata, tomate", problemas: "Fogo bacteriano (Erwinia) em tempo húmido e quente; poda com desinfeção.", dicas: "Peras colhem-se antes de maduras e amadurecem na despensa — segredo de gerações." },
+];
+
+/* Informação agronómica extra (colheita/consorciação/problemas) da 1.ª remessa. */
+const PLANTAS_INFO_EXTRA2 = {
+  "Tomate": { colheita: "jun–out", amigas: "Manjericão, cenoura, cebola, salsa", inimigas: "Ervilha, funcho, batata", problemas: "Míldio e oídio em tempo húmido; traça do tomateiro." },
+  "Pimento": { colheita: "jul–out", amigas: "Tomate, manjericão, cebola", inimigas: "Ervilha, funcho", problemas: "Pulgões, lagartas e oídio." },
+  "Beringela": { colheita: "jul–out", amigas: "Pimento, feijão-verde", inimigas: "Ervilha", problemas: "Pulgões e aranhiço vermelho com calor seco." },
+  "Pepino": { colheita: "jun–set", amigas: "Milho, ervilha, feijão-verde, girassol", inimigas: "Batata", problemas: "Oídio (pó branco nas folhas) e afídeos." },
+  "Curgete": { colheita: "jun–set", amigas: "Milho, feijão-verde, capuchinha", inimigas: "Batata", problemas: "Oídio no fim do verão; lesmas nos frutos junto ao solo." },
+  "Abóbora": { colheita: "set–nov", amigas: "Milho, feijão-verde", inimigas: "Batata", problemas: "Oídio e lesmas nos frutos em contacto com o solo." },
+  "Melão": { colheita: "jul–set", amigas: "Milho, girassol, rabanete", inimigas: "Batata", problemas: "Oídio e afídeos; apodrece se ficar sobre solo húmido." },
+  "Melancia": { colheita: "jul–set", amigas: "Milho, capuchinha", inimigas: "Batata", problemas: "Oídio, afídeos e fusariose em solos pesados." },
+  "Feijão-verde": { colheita: "jun–out", amigas: "Milho, cenoura, segurelha", inimigas: "Alho, cebola, funcho", problemas: "Pulgões e antracnose em tempo húmido." },
+  "Ervilha": { colheita: "abr–jun", amigas: "Cenoura, rabanete, pepino", inimigas: "Alho, cebola, cebolinho", problemas: "Pulgões e oídio na primavera." },
+  "Fava": { colheita: "abr–jun", amigas: "Milho, batata, couves", inimigas: "Alho, cebola", problemas: "Pulgão-preto nas pontas dos caules (belisca-as!)." },
+  "Alface": { colheita: "contínua", amigas: "Cenoura, rabanete, cebola", inimigas: "Salsa (tradição)", problemas: "Lesmas e míldio em tempo húmido." },
+  "Espinafre": { colheita: "out–primavera", amigas: "Ervilha, feijão-verde, morango", inimigas: "—", problemas: "Míldio e lesmas; espiga depressa com calor." },
+  "Couve": { colheita: "out–inverno", amigas: "Cebola, beterraba, hortelã", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta-da-couve e pulgões." },
+  "Couve-flor": { colheita: "out–inverno", amigas: "Beterraba, cebola, feijão-verde", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta e hérnia das couves em solos ácidos." },
+  "Brócolo": { colheita: "out–primavera", amigas: "Beterraba, cebola, alecrim", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta-da-couve e pulgões; floresce se faltar água." },
+  "Repolho": { colheita: "out–inverno", amigas: "Beterraba, cebola, hortelã", inimigas: "Morango, tomate, feijão-verde", problemas: "Lagarta e hérnia das couves." },
+  "Acelga": { colheita: "contínua", amigas: "Cebola, couves, feijão-verde", inimigas: "—", problemas: "Lesmas e cercosporiose (manchas nas folhas)." },
+  "Cenoura": { colheita: "verão–outono", amigas: "Cebola, alface, tomate", inimigas: "Endro", problemas: "Mosca-da-cenoura (usa rede ou consociação com cebola)." },
+  "Beterraba": { colheita: "verão–outono", amigas: "Cebola, couves, alface", inimigas: "Feijão-verde", problemas: "Cercosporiose (manchas circulares nas folhas)." },
+  "Rabanete": { colheita: "contínua (escalonado)", amigas: "Ervilha, alface, cenoura", inimigas: "—", problemas: "Altica (furinhos nas folhas) em tempo seco." },
+  "Nabo": { colheita: "out–inverno", amigas: "Ervilha, hortelã", inimigas: "—", problemas: "Hérnia das couves em solos ácidos e húmidos." },
+  "Cebola": { colheita: "jun–jul", amigas: "Cenoura, beterraba, alface", inimigas: "Ervilha, feijão-verde, fava", problemas: "Míldio em tempo húmido e mosca-da-cebola." },
+  "Alho": { colheita: "jun–jul", amigas: "Morango, tomate, cenoura", inimigas: "Ervilha, feijão-verde, fava", problemas: "Ferrugem nas folhas e podridão branca (grave)." },
+  "Batata": { colheita: "jun–ago", amigas: "Feijão-verde, milho, couves", inimigas: "Tomate, pepino, abóbora", problemas: "Míldio (fatal em tempo húmido — rega ao pé, não nas folhas) e escaravelho." },
+  "Batata-doce": { colheita: "out–nov", amigas: "Milho, feijão-verde", inimigas: "—", problemas: "Gorgulho-da-batata-doce em solos secos." },
+  "Salsa": { colheita: "contínua", amigas: "Tomate, cenoura, espargo", inimigas: "Alface (tradição)", problemas: "Septoriose (manchas claras nas folhas) com humidade." },
+  "Coentros": { colheita: "contínua (folhas) / verão (sementes)", amigas: "Ervilha, espinafre, batata", inimigas: "Funcho", problemas: "Pulgões; floresce depressa com calor." },
+  "Manjericão": { colheita: "verão (contínua)", amigas: "Tomate, pimento, alface", inimigas: "Rúcula, arruda", problemas: "Míldio em tempo húmido e frio; não tolera geada." },
+  "Hortelã": { colheita: "contínua", amigas: "Couves, tomate", inimigas: "Salsa (tradição)", problemas: "Ferrugem (folhas com pontos laranja) e pulgões." },
+  "Alecrim": { colheita: "contínua", amigas: "Couves, cenoura, sálvia", inimigas: "Funcho, hortelã", problemas: "Podridão das raízes em solo encharcado." },
+  "Tomilho": { colheita: "contínua", amigas: "Couves, morango, alecrim", inimigas: "—", problemas: "Apodrece com excesso de água no inverno." },
+  "Morango": { colheita: "mai–jun (e outono nas remontantes)", amigas: "Alface, feijão-verde, espinafre, borragem", inimigas: "Couves, tomate", problemas: "Botrytis (bolor cinzento nos frutos) em tempo húmido." },
+  "Piri-piri": { colheita: "ago–out", amigas: "Tomate, manjericão, cebola", inimigas: "Ervilha, funcho", problemas: "Pulgões e oídio; podridão apical por rega irregular." },
+  "Milho": { colheita: "jul–set", amigas: "Feijão-verde, abóbora (Três Irmãs), pepino", inimigas: "Tomate", problemas: "Lagarta-do-milho e afídeos; praganas competem por água." },
+  "Girassol": { colheita: "ago–set (sementes)", amigas: "Pepino, milho, abóbora", inimigas: "Batata", problemas: "Pássaros nas sementes maduras; oídio tardio." },
+};
+
+const RepositorioPlantas = {
+  listar: () => IDBWrapper.getAll(STORE_PLANTAS, "nome"),
+  obter: (id) => IDBWrapper.getById(STORE_PLANTAS, Number(id)),
+  criar: (planta) =>
+    IDBWrapper.add(STORE_PLANTAS, {
+      ...planta,
+      cicloDias: Number(planta.cicloDias) || 0,
+      topicoId: planta.topicoId ? Number(planta.topicoId) : null,
+      categoriaId: planta.categoriaId ? Number(planta.categoriaId) : null,
+      origem: planta.origem || "utilizador",
+      criadoEm: agora(),
+      atualizadoEm: agora(),
+    }),
+  atualizar: (id, dados) =>
+    IDBWrapper.put(STORE_PLANTAS, { ...dados, id: Number(id), atualizadoEm: agora() }),
+  eliminar: (id) => IDBWrapper.delete(STORE_PLANTAS, Number(id)),
+};
+
+/* Insere as plantas do catálogo que ainda não existam (por nome). */
+async function semearPlantasEmFalta(lista) {
+  const existentes = await RepositorioPlantas.listar();
+  const nomes = new Set(existentes.map((p) => p.nome));
+  let inseridas = 0;
+  for (const planta of lista) {
+    if (!nomes.has(planta.nome)) {
+      await RepositorioPlantas.criar({ ...planta, origem: planta.origem || "base" });
+      inseridas++;
+    }
+  }
+  return inseridas;
+}
+
+/* Preenche os campos agronómicos em falta nas plantas base já guardadas
+   (sem nunca sobrescrever valores existentes, ex.: edições do utilizador). */
+async function atualizarInfoBaseEmFalta() {
+  const mapa = new Map();
+  for (const [nome, extra] of Object.entries(PLANTAS_INFO_EXTRA)) mapa.set(nome, { ...extra });
+  for (const [nome, extra] of Object.entries(PLANTAS_INFO_EXTRA2)) {
+    mapa.set(nome, { ...(mapa.get(nome) || {}), ...extra });
+  }
+  for (const p of PLANTAS_WIKI_LOTE2) {
+    mapa.set(p.nome, {
+      familia: p.familia,
+      tipoCiclo: p.tipoCiclo,
+      germinacao: p.germinacao,
+      colheita: p.colheita,
+      amigas: p.amigas,
+      inimigas: p.inimigas,
+      problemas: p.problemas,
+    });
+  }
+  for (const p of PLANTAS_WIKI_LOTE3) {
+    mapa.set(p.nome, {
+      familia: p.familia,
+      tipoCiclo: p.tipoCiclo,
+      germinacao: p.germinacao,
+      colheita: p.colheita,
+      amigas: p.amigas,
+      inimigas: p.inimigas,
+      problemas: p.problemas,
+    });
+  }
+  for (const p of PLANTAS_WIKI_LOTE4) {
+    mapa.set(p.nome, {
+      familia: p.familia,
+      tipoCiclo: p.tipoCiclo,
+      germinacao: p.germinacao,
+      colheita: p.colheita,
+      amigas: p.amigas,
+      inimigas: p.inimigas,
+      problemas: p.problemas,
+    });
+  }
+  for (const p of PLANTAS_WIKI_LOTE5) {
+    mapa.set(p.nome, {
+      familia: p.familia,
+      tipoCiclo: p.tipoCiclo,
+      germinacao: p.germinacao,
+      colheita: p.colheita,
+      amigas: p.amigas,
+      inimigas: p.inimigas,
+      problemas: p.problemas,
+    });
+  }
+  for (const p of PLANTAS_WIKI_LOTE6) {
+    mapa.set(p.nome, {
+      familia: p.familia,
+      tipoCiclo: p.tipoCiclo,
+      germinacao: p.germinacao,
+      colheita: p.colheita,
+      amigas: p.amigas,
+      inimigas: p.inimigas,
+      problemas: p.problemas,
+    });
+  }
+
+  const campos = ["familia", "tipoCiclo", "germinacao", "colheita", "amigas", "inimigas", "problemas"];
+  const plantas = await RepositorioPlantas.listar();
+  for (const planta of plantas) {
+    if (planta.origem !== "base") continue;
+    const extra = mapa.get(planta.nome);
+    if (!extra) continue;
+    const correcao = {};
+    for (const campo of campos) {
+      if (!planta[campo] && extra[campo]) correcao[campo] = extra[campo];
+    }
+    if (Object.keys(correcao).length) {
+      await RepositorioPlantas.atualizar(planta.id, { ...planta, ...correcao });
+    }
+  }
+}
+
+/* Semeia o catálogo base uma única vez por lote (marca na meta para não
+   repôr plantas que apagues); reutiliza a meta do último backup. */
+async function garantirPlantasBase() {
+  const meta = (await IDBWrapper.getMeta()) || {};
+  if (!meta.plantasSemeadas) {
+    await semearPlantasEmFalta(PLANTAS_WIKI);
+  }
+  if (!meta.wikiLote2Semeado) {
+    await semearPlantasEmFalta(PLANTAS_WIKI_LOTE2);
+  }
+  if (!meta.wikiLote3Semeado) {
+    await semearPlantasEmFalta(PLANTAS_WIKI_LOTE3);
+  }
+  if (!meta.wikiLote4Semeado) {
+    await semearPlantasEmFalta(PLANTAS_WIKI_LOTE4);
+  }
+  if (!meta.wikiLote5Semeado) {
+    await semearPlantasEmFalta(PLANTAS_WIKI_LOTE5);
+  }
+  if (!meta.wikiLote6Semeado) {
+    await semearPlantasEmFalta(PLANTAS_WIKI_LOTE6);
+  }
+  await atualizarInfoBaseEmFalta();
+  const metaAtual = (await IDBWrapper.getMeta()) || {};
+  await IDBWrapper.setMeta({
+    ...metaAtual,
+    plantasSemeadas: true,
+    wikiLote2Semeado: true,
+    wikiLote3Semeado: true,
+    wikiLote4Semeado: true,
+    wikiLote5Semeado: true,
+    wikiLote6Semeado: true,
+  });
+}
+
 // Datas locais (YYYY-MM-DD) para tarefas/portal
 function hojeISO() {
   const d = new Date();
@@ -469,6 +988,12 @@ async function definirTarefaConcluida(id, concluida) {
 const estado = {
   vistaAtual: "portal",
   filtroTarefa: "todas",
+  calendarioOffsetMeses: 0,
+  filtroWikiCategoria: "todas",
+  filtroWikiAgua: "todas",
+  filtroWikiDificuldade: "todas",
+  filtroWikiOrdem: "nome",
+  wikiPagina: 1,
   categoriaAtivaId: null,
   topicoAtivoId: null,
   pesquisa: "",
@@ -493,6 +1018,7 @@ const els = {
   vistaPesquisa: $("vistaPesquisa"),
   vistaPortal: $("vistaPortal"),
   vistaTarefas: $("vistaTarefas"),
+  vistaWiki: $("vistaWiki"),
   listaCategorias: $("listaCategorias"),
   listaTopicos: $("listaTopicos"),
   listaRespostas: $("listaRespostas"),
@@ -1223,6 +1749,298 @@ async function renderizarTopico() {
 }
 
 // ---------------------------------------------------------------------------
+// 9d. WIKI DE PLANTAS — consulta, detalhe e CRUD de entradas
+// ---------------------------------------------------------------------------
+
+const PLANTAS_POR_PAGINA = 20;
+
+function atualizarPaginacaoWiki(totalPaginas) {
+  const info = $("infoPaginasWiki");
+  if (info) info.textContent = `Página ${estado.wikiPagina} de ${totalPaginas}`;
+
+  const btnAnterior = $("btnPaginaAnterior");
+  if (btnAnterior) btnAnterior.disabled = estado.wikiPagina <= 1;
+  const btnSeguinte = $("btnPaginaSeguinte");
+  if (btnSeguinte) btnSeguinte.disabled = estado.wikiPagina >= totalPaginas;
+
+  const numeros = $("numerosPaginas");
+  if (!numeros) return;
+  if (totalPaginas <= 1) {
+    numeros.innerHTML = "";
+    return;
+  }
+
+  const janela = 2;
+  const inicioJanela = Math.max(1, Math.min(estado.wikiPagina - janela, totalPaginas - janela * 2));
+  const fimJanela = Math.min(totalPaginas, inicioJanela + janela * 2);
+  const botaoPagina = (n) =>
+    `<button type="button" class="wiki-pag-num ${n === estado.wikiPagina ? "ativa" : ""}" data-pagina="${n}">${n}</button>`;
+
+  let html = "";
+  if (inicioJanela > 1) html += botaoPagina(1) + `<span class="wiki-pag-elipse">…</span>`;
+  for (let n = inicioJanela; n <= fimJanela; n++) html += botaoPagina(n);
+  if (fimJanela < totalPaginas) html += `<span class="wiki-pag-elipse">…</span>` + botaoPagina(totalPaginas);
+  numeros.innerHTML = html;
+}
+
+async function renderizarWiki() {
+  const container = $("listaWiki");
+  if (!container) return;
+
+  let plantas = [];
+  try {
+    plantas = await RepositorioPlantas.listar();
+  } catch (err) {
+    console.error("Erro ao listar plantas da Wiki:", err);
+  }
+
+  const termo = (($("pesquisaWiki") || {}).value || "").trim().toLowerCase();
+  const categoria = estado.filtroWikiCategoria || "todas";
+
+  const agua = estado.filtroWikiAgua || "todas";
+  const dificuldade = estado.filtroWikiDificuldade || "todas";
+
+  const filtradas = plantas.filter((p) => {
+    if (categoria !== "todas" && p.categoria !== categoria) return false;
+    if (agua !== "todas" && p.agua !== agua) return false;
+    if (dificuldade !== "todas" && p.dificuldade !== dificuldade) return false;
+    if (!termo) return true;
+    const texto = `${p.nome || ""} ${p.cientifico || ""} ${p.categoria || ""} ${p.familia || ""} ${p.dicas || ""} ${p.amigas || ""}`.toLowerCase();
+    return texto.includes(termo);
+  });
+
+  const ordem = estado.filtroWikiOrdem || "nome";
+  if (ordem === "cicloAsc") {
+    filtradas.sort((a, b) => (a.cicloDias || 9999) - (b.cicloDias || 9999));
+  } else if (ordem === "cicloDesc") {
+    filtradas.sort((a, b) => (b.cicloDias || 0) - (a.cicloDias || 0));
+  } else {
+    filtradas.sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt"));
+  }
+
+  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / PLANTAS_POR_PAGINA));
+  if (estado.wikiPagina > totalPaginas) estado.wikiPagina = totalPaginas;
+  if (estado.wikiPagina < 1) estado.wikiPagina = 1;
+  const inicioPagina = (estado.wikiPagina - 1) * PLANTAS_POR_PAGINA;
+  const paginaItens = filtradas.slice(inicioPagina, inicioPagina + PLANTAS_POR_PAGINA);
+  atualizarPaginacaoWiki(totalPaginas);
+
+  const contador = $("contadorWiki");
+  if (contador) contador.textContent = filtradas.length;
+
+  if (!filtradas.length) {
+    container.innerHTML = `<div class="estado-vazio wiki-vazio"><p>Nenhuma planta encontrada${termo ? ` para “${escapeHtml(termo)}”` : ""}.</p><p>Experimenta outra pesquisa ou adiciona a tua própria planta.</p></div>`;
+    return;
+  }
+
+  container.innerHTML = paginaItens
+    .map((p) => {
+      const slugCategoria = (p.categoria || "planta")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      return `
+      <button type="button" class="wiki-card painel" data-planta="${p.id}" title="Ver ficha de ${escapeHtml(p.nome)}">
+        <span class="wiki-cab-cartao">
+          <span class="wiki-icone wiki-icone-${slugCategoria}" aria-hidden="true">${escapeHtml(p.icone || "🌱")}</span>
+          <span class="wiki-titulos-cartao">
+            <span class="wiki-nome">${escapeHtml(p.nome)}</span>
+            ${p.cientifico ? `<span class="wiki-cientifico">${escapeHtml(p.cientifico)}</span>` : ""}
+          </span>
+        </span>
+        <span class="wiki-badges">
+          <span class="topico-tag">${escapeHtml(p.categoria || "Planta")}</span>
+          <span class="topico-tag">☀️ ${escapeHtml(p.sol || "—")}</span>
+          <span class="topico-tag">💧 ${escapeHtml(p.agua || "—")}</span>
+          <span class="topico-tag">⏱ ${p.cicloDias ? `${p.cicloDias} dias` : "Perene"}</span>
+        </span>
+        <span class="wiki-info-linhas">
+          ${p.epoca ? `<span>🗓️ <em>Sementeira:</em> ${escapeHtml(p.epoca)}</span>` : ""}
+          ${p.colheita ? `<span>🧺 <em>Colheita:</em> ${escapeHtml(p.colheita)}</span>` : ""}
+          ${p.espacamento ? `<span>📏 <em>Espaço:</em> ${escapeHtml(p.espacamento)}</span>` : ""}
+        </span>
+        <span class="wiki-ver">Ver ficha →</span>
+      </button>`;
+    })
+    .join("");
+}
+
+let plantaDetalheAtualId = null;
+
+async function abrirDetalhePlanta(id) {
+  let planta = null;
+  try {
+    planta = await RepositorioPlantas.obter(id);
+  } catch (err) {
+    console.error("Erro ao obter planta:", err);
+    return;
+  }
+  if (!planta) return;
+  plantaDetalheAtualId = planta.id;
+
+  const definir = (idEl, texto) => {
+    const el = $(idEl);
+    if (el) el.textContent = texto;
+  };
+  definir("detalheIcone", planta.icone || "🌱");
+  definir("detalheNome", planta.nome || "Planta");
+  definir("detalheCientifico", planta.cientifico || "");
+
+  const badges = $("detalheBadges");
+  if (badges) {
+    badges.innerHTML =
+      `<span class="topico-tag">${escapeHtml(planta.categoria || "Planta")}</span>` +
+      `<span class="topico-tag">☀️ ${escapeHtml(planta.sol || "—")}</span>` +
+      `<span class="topico-tag">💧 ${escapeHtml(planta.agua || "—")}</span>` +
+      `<span class="topico-tag">⏱ ${planta.cicloDias ? `${planta.cicloDias} dias` : "Perene"}</span>`;
+  }
+
+  const camposDetalhe = [
+    ["Família", planta.familia],
+    ["Categoria", planta.categoria],
+    ["Tipo de ciclo", planta.tipoCiclo],
+    ["Época de sementeira", planta.epoca],
+    ["Germinação", planta.germinacao],
+    ["Ciclo", planta.cicloDias ? `${planta.cicloDias} dias` : "Perene"],
+    ["Época de colheita", planta.colheita],
+    ["Espaçamento", planta.espacamento],
+    ["Profundidade", planta.profundidade],
+    ["Sol", planta.sol],
+    ["Água", planta.agua],
+    ["Dificuldade", planta.dificuldade],
+  ].filter(([, valor]) => valor);
+  const grid = $("detalheGrid");
+  if (grid) {
+    grid.innerHTML = camposDetalhe
+      .map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${escapeHtml(valor || "—")}</dd></div>`)
+      .join("");
+  }
+
+  definir("detalheDica", planta.dicas ? `🌱 ${planta.dicas}` : "Sem dicas registadas para esta planta.");
+
+  const companheiras = $("detalheCompanheiras");
+  if (companheiras) {
+    if (planta.amigas || planta.inimigas) {
+      companheiras.hidden = false;
+      companheiras.innerHTML =
+        (planta.amigas ? `<div><h4>🤝 Plantas amigas</h4><p>${escapeHtml(planta.amigas)}</p></div>` : "") +
+        (planta.inimigas && planta.inimigas !== "—"
+          ? `<div><h4>🚫 Plantas a evitar</h4><p>${escapeHtml(planta.inimigas)}</p></div>`
+          : "");
+    } else {
+      companheiras.hidden = true;
+      companheiras.innerHTML = "";
+    }
+  }
+
+  const problemasEl = $("detalheProblemas");
+  if (problemasEl) {
+    if (planta.problemas) {
+      problemasEl.hidden = false;
+      problemasEl.innerHTML = `<strong>⚠️ Pragas/doenças:</strong> ${escapeHtml(planta.problemas)}`;
+    } else {
+      problemasEl.hidden = true;
+      problemasEl.innerHTML = "";
+    }
+  }
+
+  const btnTopico = $("btnAbrirTopicoPlanta");
+  if (btnTopico) btnTopico.hidden = !planta.topicoId;
+
+  const modalDetalhe = $("modalPlantaDetalhe");
+  if (modalDetalhe) modalDetalhe.removeAttribute("hidden");
+}
+
+function fecharDetalhePlanta() {
+  const modalDetalhe = $("modalPlantaDetalhe");
+  if (modalDetalhe) modalDetalhe.setAttribute("hidden", "");
+  plantaDetalheAtualId = null;
+}
+
+async function preencherSelectTopicoPlanta(selecionadoId) {
+  const select = $("plantaTopico");
+  if (!select) return;
+  try {
+    const categorias = await RepositorioCategorias.listar();
+    const topicos = await RepositorioTopicos.listarTudo();
+    const porCategoria = new Map();
+    for (const t of topicos) {
+      if (!porCategoria.has(t.categoriaId)) porCategoria.set(t.categoriaId, []);
+      porCategoria.get(t.categoriaId).push(t);
+    }
+    let html = `<option value="">Sem tópico associado</option>`;
+    for (const c of categorias) {
+      const lista = porCategoria.get(c.id) || [];
+      if (!lista.length) continue;
+      html += `<optgroup label="${escapeHtml(c.nome)}">` +
+        lista.map((t) => `<option value="${t.id}" data-categoria-id="${c.id}">${escapeHtml(t.titulo)}</option>`).join("") +
+        `</optgroup>`;
+      porCategoria.delete(c.id);
+    }
+    for (const [catId, lista] of porCategoria.entries()) {
+      if (!lista.length) continue;
+      html += `<optgroup label="Outros">` +
+        lista.map((t) => `<option value="${t.id}" data-categoria-id="${catId}">${escapeHtml(t.titulo)}</option>`).join("") +
+        `</optgroup>`;
+    }
+    select.innerHTML = html;
+    if (selecionadoId) select.value = String(selecionadoId);
+  } catch (err) {
+    console.error("Erro ao preencher tópicos da planta:", err);
+  }
+}
+
+function fecharModalPlanta() {
+  const modalEl = $("modalPlantaForm");
+  if (modalEl) modalEl.setAttribute("hidden", "");
+  const form = $("formPlanta");
+  if (form) form.reset();
+  const idEl = $("plantaId");
+  if (idEl) idEl.value = "";
+}
+
+function abrirModalPlanta(planta = null) {
+  const modalEl = $("modalPlantaForm");
+  if (!modalEl) return;
+  const tituloModal = $("tituloModalPlanta");
+  if (tituloModal) tituloModal.textContent = planta ? "Editar Planta" : "Nova Planta";
+
+  const definir = (idEl, valor) => {
+    const el = $(idEl);
+    if (el) el.value = valor;
+  };
+  definir("plantaId", planta ? planta.id : "");
+  definir("plantaNome", planta ? planta.nome || "" : "");
+  definir("plantaCientifico", planta ? planta.cientifico || "" : "");
+  definir("plantaCategoria", planta ? planta.categoria || "Fruto" : "Fruto");
+  definir("plantaIcone", planta ? planta.icone || "" : "");
+  definir("plantaEpoca", planta ? planta.epoca || "" : "");
+  definir("plantaCiclo", planta ? planta.cicloDias || "" : "");
+  definir("plantaEspacamento", planta ? planta.espacamento || "" : "");
+  definir("plantaProfundidade", planta ? planta.profundidade || "" : "");
+  definir("plantaSol", planta ? planta.sol || "Sol pleno" : "Sol pleno");
+  definir("plantaAgua", planta ? planta.agua || "Moderada" : "Moderada");
+  definir("plantaDificuldade", planta ? planta.dificuldade || "Fácil" : "Fácil");
+  definir("plantaDicas", planta ? planta.dicas || "" : "");
+  definir("plantaFamilia", planta ? planta.familia || "" : "");
+  definir("plantaCicloTipo", planta ? planta.tipoCiclo || "Anual" : "Anual");
+  definir("plantaGerminacao", planta ? planta.germinacao || "" : "");
+  definir("plantaColheita", planta ? planta.colheita || "" : "");
+  definir("plantaAmigas", planta ? planta.amigas || "" : "");
+  definir("plantaInimigas", planta ? planta.inimigas || "" : "");
+  definir("plantaProblemas", planta ? planta.problemas || "" : "");
+
+  const preview = $("previewIconePlanta");
+  if (preview) preview.textContent = extrairPrimeiroEmoji(planta ? planta.icone || "" : "") || "🌱";
+
+  preencherSelectTopicoPlanta(planta ? planta.topicoId || "" : "");
+
+  modalEl.removeAttribute("hidden");
+  const nomeEl = $("plantaNome");
+  if (nomeEl) nomeEl.focus();
+}
+
+// ---------------------------------------------------------------------------
 // 9c. PORTAL DA HORTA + TAREFAS/REGA
 // ---------------------------------------------------------------------------
 
@@ -1300,6 +2118,148 @@ function preencherListaTarefas(containerId, tarefas, mapaTopicos, mapaCategorias
   container.innerHTML = tarefas.map((t) => linhaTarefaHtml(t, mapaTopicos, mapaCategorias)).join("");
 }
 
+/* Lua: ciclo sinódico ~29,53 dias; referência de Lua Nova conhecida. */
+const SINODICO = 29.530588853;
+const REFERENCIA_LUA_NOVA = Date.UTC(2000, 0, 6, 18, 14);
+const FASES_LUA = [
+  { nome: "Lua Nova", emoji: "🌑", dica: "Período de repouso: preparar canteiros, compostar e planear as próximas sementeiras." },
+  { nome: "Lua Crescente", emoji: "🌒", dica: "Seiva a subir: segundo a tradição, semear legumes de fruto e flores." },
+  { nome: "Quarto Crescente", emoji: "🌓", dica: "Bom para transplantes e sementeiras de plantas de fruto." },
+  { nome: "Gibosa Crescente", emoji: "🌔", dica: "Crescimento forte: manter rega e adubação regulares." },
+  { nome: "Lua Cheia", emoji: "🌕", dica: "Plantas no pico de energia: colher, regar bem e fazer manutenção." },
+  { nome: "Gibosa Minguante", emoji: "🌖", dica: "Energia a baixar: colher hortícolas e guardar sementes maduras." },
+  { nome: "Quarto Minguante", emoji: "🌗", dica: "Bom para podar, transplantar e semear hortícolas de raiz (cenouras, beterrabas)." },
+  { nome: "Lua Minguante", emoji: "🌘", dica: "Preparar e descansar o solo para o ciclo seguinte." },
+];
+
+function idadeDaLua(data) {
+  const diffDias = (data.getTime() - REFERENCIA_LUA_NOVA) / 86400000;
+  return ((diffDias % SINODICO) + SINODICO) % SINODICO;
+}
+
+function indiceFaseLua(idade) {
+  return Math.floor(((idade / SINODICO + 1 / 16) % 1) * 8);
+}
+
+function luaSvg(idade) {
+  const p = idade / SINODICO;
+  const r = 38, cx = 50, cy = 50;
+  const pontos = [];
+  if (p < 0.5) {
+    for (let a = -90; a <= 90; a += 5) {
+      const rad = (a * Math.PI) / 180;
+      pontos.push([cx + r * Math.cos(rad), cy + r * Math.sin(rad)]);
+    }
+  } else {
+    for (let a = 270; a >= 90; a -= 5) {
+      const rad = (a * Math.PI) / 180;
+      pontos.push([cx + r * Math.cos(rad), cy + r * Math.sin(rad)]);
+    }
+  }
+  for (let i = 0; i <= 36; i++) {
+    const phi = Math.PI - (i / 36) * Math.PI;
+    pontos.push([cx + r * Math.cos(2 * Math.PI * p) * Math.sin(phi), cy - r * Math.cos(phi)]);
+  }
+  const pts = pontos.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 100 100" class="lua-svg" role="img" aria-label="Fase da lua"><circle cx="50" cy="50" r="38" fill="#141a24" stroke="#3a4556" stroke-width="1.5"/><polygon points="${pts}" fill="#e9e2c0"/><circle cx="50" cy="50" r="38" fill="none" stroke="#3a4556" stroke-width="1.5"/></svg>`;
+}
+
+function proximaFaseLua(fracaoAlvo) {
+  const p = idadeDaLua(new Date()) / SINODICO;
+  const deltaDias = (((fracaoAlvo - p) % 1) + 1) % 1 * SINODICO;
+  const deslocamento = deltaDias < 0.5 ? 0 : Math.ceil(deltaDias);
+  return { iso: adicionarDias(hojeISO(), deslocamento), dias: Math.round(deltaDias) };
+}
+
+function renderizarCalendarioLunar(tarefas) {
+  const agora = new Date();
+  const idade = idadeDaLua(agora);
+  const p = idade / SINODICO;
+  const iluminacao = (1 - Math.cos(2 * Math.PI * p)) / 2;
+  const fase = FASES_LUA[indiceFaseLua(idade)];
+
+  const svgEl = $("luaSvg");
+  if (svgEl) svgEl.innerHTML = luaSvg(idade);
+  const nomeEl = $("luaFaseNome");
+  if (nomeEl) nomeEl.textContent = `${fase.emoji} ${fase.nome}`;
+  const detalhesEl = $("luaDetalhes");
+  if (detalhesEl) {
+    detalhesEl.textContent = `Idade da lua: ${idade.toFixed(1).replace(".", ",")} dias • ${p < 0.5 ? "🌔 a crescer" : "🌖 a minguar"}`;
+  }
+  const fillEl = $("luaBarraFill");
+  if (fillEl) fillEl.style.width = `${Math.round(iluminacao * 100)}%`;
+  const iluminacaoEl = $("luaIluminacao");
+  if (iluminacaoEl) iluminacaoEl.textContent = `${Math.round(iluminacao * 100)}% iluminada`;
+
+  const listaProximas = $("luaProximas");
+  if (listaProximas) {
+    const cheia = proximaFaseLua(0.5);
+    const nova = proximaFaseLua(0);
+    listaProximas.innerHTML =
+      `<li>🌕 Próxima Lua Cheia: <strong>${formatarDataCurta(cheia.iso)}</strong> (${rotuloDataRelativo(cheia.iso)})</li>` +
+      `<li>🌑 Próxima Lua Nova: <strong>${formatarDataCurta(nova.iso)}</strong> (${rotuloDataRelativo(nova.iso)})</li>`;
+  }
+
+  const dicaEl = $("luaDica");
+  if (dicaEl) dicaEl.textContent = `🌱 Na tradição da horta: ${fase.dica}`;
+
+  // Calendário do mês (offset navegado pelas setas)
+  const base = new Date(agora.getFullYear(), agora.getMonth() + estado.calendarioOffsetMeses, 1);
+  const ano = base.getFullYear();
+  const mes = base.getMonth();
+  const tituloEl = $("calendarioTitulo");
+  if (tituloEl) {
+    const titulo = base.toLocaleDateString("pt-PT", { month: "long", year: "numeric" });
+    tituloEl.textContent = titulo.charAt(0).toUpperCase() + titulo.slice(1);
+  }
+
+  const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+  const primeiroDiaSemana = (new Date(ano, mes, 1).getDay() + 6) % 7; // segunda = 0
+  const hoje = hojeISO();
+  const tarefasPorData = new Map();
+  for (const t of tarefas || []) {
+    if (t.data && !t.concluida) tarefasPorData.set(t.data, (tarefasPorData.get(t.data) || 0) + 1);
+  }
+
+  const diasEl = $("calendarioDias");
+  if (diasEl) {
+    let html = "";
+    for (let i = 0; i < primeiroDiaSemana; i++) html += `<span class="cal-vazio"></span>`;
+    const mudancasFase = [];
+    let indiceAnterior = null;
+    for (let dia = 1; dia <= diasNoMes; dia++) {
+      const iso = `${ano}-${String(mes + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+      const idadeDia = idadeDaLua(new Date(ano, mes, dia, 12));
+      const idx = indiceFaseLua(idadeDia);
+      if (indiceAnterior !== null && idx !== indiceAnterior) {
+        mudancasFase.push({ iso, fase: FASES_LUA[idx] });
+      }
+      indiceAnterior = idx;
+      const faseDia = FASES_LUA[idx];
+      const nTarefas = tarefasPorData.get(iso) || 0;
+      html += `
+        <button type="button" class="cal-dia ${iso === hoje ? "cal-hoje" : ""}" data-data="${iso}" title="${iso} — ${faseDia.nome}${nTarefas ? ` (${nTarefas} tarefa(s))` : ""}. Toca para criar uma tarefa.">
+          <span class="cal-num">${dia}</span>
+          <span class="cal-lua" aria-hidden="true">${faseDia.emoji}</span>
+          ${nTarefas ? `<span class="cal-ponto" aria-hidden="true"></span>` : ""}
+        </button>`;
+    }
+    diasEl.innerHTML = html;
+
+    const listaFasesMes = $("luaFasesMes");
+    if (listaFasesMes) {
+      listaFasesMes.innerHTML = mudancasFase.length
+        ? mudancasFase
+            .map(
+              (m) =>
+                `<li>${m.fase.emoji} ${m.fase.nome}: <strong>${formatarDataCurta(m.iso)}</strong></li>`
+            )
+            .join("")
+        : `<li>Sem mudança de fase neste mês.</li>`;
+    }
+  }
+}
+
 async function renderizarPortal() {
   const dataEl = $("portalData");
   if (dataEl) dataEl.textContent = formatarDataLonga(new Date().toISOString());
@@ -1346,24 +2306,66 @@ async function renderizarPortal() {
   preencherListaTarefas("listaPortalHoje", paraFazer, topPorId, catPorId, "Nada para fazer hoje. Bom descanso! 🌱");
   preencherListaTarefas("listaPortalProximas", proximas, topPorId, catPorId, "Nada agendado para os próximos 7 dias.");
   preencherListaTarefas("listaPortalConcluidas", concluidasRecentes, topPorId, catPorId, "Ainda não concluíste nenhuma tarefa.");
+  renderizarCalendarioLunar(tarefas);
 
-  // Atividade recente no fórum (3 tópicos mais recentes por atualização)
+  // Widgets do fórum: tópicos recentes (com contagem) e respostas recentes
+  const itemForumHtml = (titulo, meta, topicoId, categoriaId) => `
+    <button type="button" class="portal-forum-item" data-topico-forum="${topicoId}" data-categoria-forum="${categoriaId}">
+      <span class="portal-forum-titulo">${escapeHtml(titulo)}</span>
+      <span class="portal-forum-meta">${meta}</span>
+    </button>`;
+
   const listaForum = $("listaPortalForum");
   if (listaForum) {
     const recentes = [...topicos]
       .sort((a, b) => new Date(b.atualizadoEm) - new Date(a.atualizadoEm))
-      .slice(0, 3);
+      .slice(0, 5);
+
     if (!recentes.length) {
       listaForum.innerHTML = `<div class="estado-vazio tarefas-vazio"><p>Ainda não há tópicos no fórum.</p></div>`;
     } else {
-      listaForum.innerHTML = recentes
-        .map((t) => {
-          const cat = catPorId.get(t.categoriaId);
-          return `
-            <button type="button" class="portal-forum-item" data-topico-forum="${t.id}" data-categoria-forum="${t.categoriaId}">
-              <span class="portal-forum-titulo">${escapeHtml(t.titulo)}</span>
-              <span class="portal-forum-meta">${cat ? `📁 ${escapeHtml(cat.nome)} • ` : ""}${formatarData(t.atualizadoEm)}</span>
-            </button>`;
+      const partes = [];
+      for (const t of recentes) {
+        const cat = catPorId.get(t.categoriaId);
+        let totalRespostas = 0;
+        try {
+          totalRespostas = (await RepositorioRespostas.listarPorTopico(t.id)).length;
+        } catch (err) {
+          console.error("Erro ao contar respostas:", err);
+        }
+        const meta =
+          `${cat ? `📁 ${escapeHtml(cat.nome)} • ` : ""}` +
+          `💬 ${totalRespostas} resposta${totalRespostas !== 1 ? "s" : ""} • ${formatarData(t.atualizadoEm)}`;
+        partes.push(itemForumHtml(t.titulo, meta, t.id, t.categoriaId));
+      }
+      listaForum.innerHTML = partes.join("");
+    }
+  }
+
+  const listaRespostasRecentes = $("listaPortalRespostas");
+  if (listaRespostasRecentes) {
+    let ultimas = [];
+    try {
+      const todasRespostas = await IDBWrapper.getAll(STORE_RESPOSTAS, "criadoEm", "prev");
+      ultimas = todasRespostas
+        .filter((r) => topPorId.has(r.topicoId))
+        .slice(0, 5);
+    } catch (err) {
+      console.error("Erro ao carregar respostas recentes:", err);
+    }
+
+    if (!ultimas.length) {
+      listaRespostasRecentes.innerHTML = `<div class="estado-vazio tarefas-vazio"><p>Ainda não há respostas.</p></div>`;
+    } else {
+      listaRespostasRecentes.innerHTML = ultimas
+        .map((r) => {
+          const topico = topPorId.get(r.topicoId);
+          const cat = topico ? catPorId.get(topico.categoriaId) : null;
+          const trecho = (r.conteudo || "").replace(/\s+/g, " ").trim().slice(0, 70);
+          const meta =
+            `${cat ? `📁 ${escapeHtml(cat.nome)} • ` : ""}` +
+            `${formatarData(r.criadoEm)}${trecho ? ` • “${escapeHtml(trecho)}”` : ""}`;
+          return itemForumHtml(topico.titulo, meta, topico.id, topico.categoriaId);
         })
         .join("");
     }
@@ -1535,7 +2537,7 @@ async function renderizarPesquisa() {
 // ---------------------------------------------------------------------------
 
 function navegar() {
-  [els.vistaPortal, els.vistaCategorias, els.vistaTopicos, els.vistaTopico, els.vistaPesquisa, els.vistaTarefas, els.vistaBackup].forEach((v) => {
+  [els.vistaPortal, els.vistaCategorias, els.vistaTopicos, els.vistaTopico, els.vistaPesquisa, els.vistaTarefas, els.vistaWiki, els.vistaBackup].forEach((v) => {
     if (!v) return;
     v.classList.remove("vista-ativa");
     v.setAttribute("hidden", "");
@@ -1560,6 +2562,7 @@ function navegar() {
       (tab.dataset.tab === "forum" &&
         ["categorias", "topicos", "topico", "pesquisa"].includes(estado.vistaAtual)) ||
       (tab.dataset.tab === "tarefas" && estado.vistaAtual === "tarefas") ||
+      (tab.dataset.tab === "wiki" && estado.vistaAtual === "wiki") ||
       (tab.dataset.tab === "backup" && estado.vistaAtual === "backup");
     tab.classList.toggle("tab-ativa", ativa);
   });
@@ -1605,6 +2608,9 @@ function navegar() {
     case "tarefas":
       renderizarTarefas();
       break;
+    case "wiki":
+      renderizarWiki();
+      break;
     case "backup":
       renderizarDefinicoes();
       break;
@@ -1616,12 +2622,13 @@ function navegar() {
 // ---------------------------------------------------------------------------
 
 async function renderizarDefinicoes() {
-  let categorias, topicos, respostas, tarefas = [];
+  let categorias, topicos, respostas, tarefas = [], plantas = [];
   try {
     categorias = await RepositorioCategorias.listar();
     topicos = await RepositorioTopicos.listarTudo();
     respostas = await IDBWrapper.getAll(STORE_RESPOSTAS, "criadoEm", "prev");
     tarefas = await RepositorioTarefas.listarTudo();
+    plantas = await RepositorioPlantas.listar();
   } catch (err) {
     console.error("Erro ao carregar estatísticas:", err);
     return;
@@ -1631,12 +2638,14 @@ async function renderizarDefinicoes() {
   const statTopicos = $("statTopicos");
   const statRespostas = $("statRespostas");
   const statTarefas = $("statTarefas");
+  const statPlantas = $("statPlantas");
   const statEspaco = $("statEspaco");
 
   if (statCategorias) statCategorias.textContent = categorias.length;
   if (statTopicos) statTopicos.textContent = topicos.length;
   if (statRespostas) statRespostas.textContent = respostas.length;
   if (statTarefas) statTarefas.textContent = tarefas.length;
+  if (statPlantas) statPlantas.textContent = plantas.length;
 
   try {
     const estimativa = await navigator.storage.estimate();
@@ -2159,7 +3168,7 @@ function fecharModalTarefa() {
   if (btnApagar) btnApagar.hidden = true;
 }
 
-function abrirModalTarefa(tarefa = null) {
+function abrirModalTarefa(tarefa = null, dadosIniciais = {}) {
   if (!modalTarefaEl) return;
   const tituloModal = $("tituloModalTarefa");
   if (tituloModal) tituloModal.textContent = tarefa ? "Editar Tarefa" : "Nova Tarefa";
@@ -2169,7 +3178,7 @@ function abrirModalTarefa(tarefa = null) {
   if (tarefaTipoEl) tarefaTipoEl.value = tarefa ? tarefa.tipo || "outra" : "rega";
   if (tarefaPrioridadeEl) tarefaPrioridadeEl.value = tarefa ? tarefa.prioridade || "normal" : "normal";
   if (tarefaFrequenciaEl) tarefaFrequenciaEl.value = tarefa ? tarefa.frequencia || "nenhuma" : "nenhuma";
-  if (tarefaDataEl) tarefaDataEl.value = tarefa ? tarefa.data || hojeISO() : hojeISO();
+  if (tarefaDataEl) tarefaDataEl.value = tarefa ? tarefa.data || hojeISO() : dadosIniciais.data || hojeISO();
   if (tarefaHoraEl) tarefaHoraEl.value = tarefa ? tarefa.hora || "" : "";
   if (tarefaDescricaoEl) tarefaDescricaoEl.value = tarefa ? tarefa.descricao || "" : "";
 
@@ -2267,6 +3276,30 @@ document.querySelectorAll(".filtro-tarefa").forEach((btn) => {
     renderizarTarefas();
   });
 });
+
+const btnMesAnterior = $("btnMesAnterior");
+if (btnMesAnterior) {
+  btnMesAnterior.addEventListener("click", () => {
+    estado.calendarioOffsetMeses--;
+    renderizarPortal();
+  });
+}
+
+const btnMesSeguinte = $("btnMesSeguinte");
+if (btnMesSeguinte) {
+  btnMesSeguinte.addEventListener("click", () => {
+    estado.calendarioOffsetMeses++;
+    renderizarPortal();
+  });
+}
+
+const calendarioDiasEl = $("calendarioDias");
+if (calendarioDiasEl) {
+  calendarioDiasEl.addEventListener("click", (e) => {
+    const celula = e.target.closest("[data-data]");
+    if (celula) abrirModalTarefa(null, { data: celula.dataset.data });
+  });
+}
 
 const btnVerTodasTarefas = $("btnVerTodasTarefas");
 if (btnVerTodasTarefas) {
@@ -2430,6 +3463,8 @@ if (btnConfirmarEliminar) {
         await RepositorioRespostas.eliminar(id);
       } else if (tipo === "tarefa") {
         await RepositorioTarefas.eliminar(id);
+      } else if (tipo === "planta") {
+        await RepositorioPlantas.eliminar(id);
       }
     } catch (err) {
       alert("Erro ao eliminar: " + err.message);
@@ -2459,6 +3494,13 @@ function confirmarApagarTarefa(id) {
   if (confirmarTitulo) confirmarTitulo.textContent = "Eliminar tarefa?";
   if (confirmarMensagem) confirmarMensagem.textContent = "Tem a certeza que deseja apagar esta tarefa? Esta ação não pode ser desfeita.";
   acaoPendente = { tipo: "tarefa", id };
+  if (modalConfirmar) modalConfirmar.removeAttribute("hidden");
+}
+
+function confirmarApagarPlanta(id) {
+  if (confirmarTitulo) confirmarTitulo.textContent = "Eliminar planta?";
+  if (confirmarMensagem) confirmarMensagem.textContent = "Tem a certeza que deseja apagar esta planta da Wiki? Esta ação não pode ser desfeita.";
+  acaoPendente = { tipo: "planta", id };
   if (modalConfirmar) modalConfirmar.removeAttribute("hidden");
 }
 
@@ -2569,12 +3611,13 @@ async function preencherSelectCategorias() {
 // ---------------------------------------------------------------------------
 
 async function exportarDados() {
-  let categorias, topicos, respostas, tarefas = [];
+  let categorias, topicos, respostas, tarefas = [], plantas = [];
   try {
     categorias = await RepositorioCategorias.listar();
     topicos = await RepositorioTopicos.listarTudo();
     respostas = await IDBWrapper.getAll(STORE_RESPOSTAS, "criadoEm", "prev");
     tarefas = await RepositorioTarefas.listarTudo();
+    plantas = await RepositorioPlantas.listar();
   } catch (err) {
     console.error("Erro ao exportar:", err);
     alert("Erro ao exportar dados.");
@@ -2583,11 +3626,12 @@ async function exportarDados() {
 
   const dados = {
     exportadoEm: new Date().toISOString(),
-    versao: 2,
+    versao: 3,
     categorias,
     topicos,
     respostas,
     tarefas,
+    plantas,
   };
 
   const json = JSON.stringify(dados, null, 2);
@@ -2629,12 +3673,14 @@ async function importarDados(arquivo, modo = "substituir") {
 
   // Backups antigos não têm "tarefas" — tratar como lista vazia
   const tarefasImport = Array.isArray(dados.tarefas) ? dados.tarefas : [];
+  const plantasImport = Array.isArray(dados.plantas) ? dados.plantas : [];
 
   if (modo === "substituir") {
     await IDBWrapper.clear(STORE_CATEGORIAS);
     await IDBWrapper.clear(STORE_TOPICOS);
     await IDBWrapper.clear(STORE_RESPOSTAS);
     await IDBWrapper.clear(STORE_TAREFAS);
+    await IDBWrapper.clear(STORE_PLANTAS);
   }
 
   const mapaCategorias = {};
@@ -2682,6 +3728,42 @@ async function importarDados(arquivo, modo = "substituir") {
       concluida: !!resto.concluida,
       concluidaEm: resto.concluidaEm || null,
       proximaTarefaId: null,
+      criadoEm: resto.criadoEm || agora(),
+      atualizadoEm: resto.atualizadoEm || agora(),
+    });
+  }
+
+  for (const p of plantasImport) {
+    const { id, ...resto } = p;
+    if (modo === "substituir" && resto.categoriaId && mapaCategorias[resto.categoriaId] !== undefined) {
+      resto.categoriaId = mapaCategorias[resto.categoriaId];
+    }
+    if (modo === "substituir" && resto.topicoId && mapaTopicos[resto.topicoId] !== undefined) {
+      resto.topicoId = mapaTopicos[resto.topicoId];
+    }
+    await IDBWrapper.add(STORE_PLANTAS, {
+      nome: resto.nome || "Planta",
+      cientifico: resto.cientifico || "",
+      categoria: resto.categoria || "Fruto",
+      icone: resto.icone || "",
+      epoca: resto.epoca || "",
+      cicloDias: Number(resto.cicloDias) || 0,
+      espacamento: resto.espacamento || "",
+      profundidade: resto.profundidade || "",
+      sol: resto.sol || "Sol pleno",
+      agua: resto.agua || "Moderada",
+      dificuldade: resto.dificuldade || "Fácil",
+      dicas: resto.dicas || "",
+      familia: resto.familia || "",
+      tipoCiclo: resto.tipoCiclo || "",
+      germinacao: resto.germinacao || "",
+      colheita: resto.colheita || "",
+      amigas: resto.amigas || "",
+      inimigas: resto.inimigas || "",
+      problemas: resto.problemas || "",
+      topicoId: resto.topicoId ? Number(resto.topicoId) : null,
+      categoriaId: resto.categoriaId ? Number(resto.categoriaId) : null,
+      origem: resto.origem || "importada",
       criadoEm: resto.criadoEm || agora(),
       atualizadoEm: resto.atualizadoEm || agora(),
     });
@@ -2830,6 +3912,9 @@ document.querySelectorAll(".tab").forEach((tab) => {
     } else if (tab.dataset.tab === "tarefas") {
       estado.vistaAtual = "tarefas";
       navegar();
+    } else if (tab.dataset.tab === "wiki") {
+      estado.vistaAtual = "wiki";
+      navegar();
     } else if (tab.dataset.tab === "forum") {
       estado.vistaAtual = "categorias";
       estado.categoriaAtivaId = null;
@@ -2867,6 +3952,295 @@ if (btnColapsarQuadros) {
 
 atualizarDataHoraAtual();
 setInterval(atualizarDataHoraAtual, 30000);
+
+// Botão "Instalar app" (PWA): prompt nativo quando disponível; no iOS,
+// mostra as instruções de "Adicionar ao ecrã principal".
+// Ligações da Wiki (pesquisa, filtros, detalhe, formulário)
+(function ligarWiki() {
+  const pesquisaWikiEl = $("pesquisaWiki");
+  if (pesquisaWikiEl) {
+    pesquisaWikiEl.addEventListener("input", () => {
+      estado.wikiPagina = 1;
+      renderizarWiki();
+    });
+  }
+
+  const filtroWikiEl = $("filtroWikiCategoria");
+  if (filtroWikiEl) {
+    filtroWikiEl.addEventListener("change", () => {
+      estado.filtroWikiCategoria = filtroWikiEl.value;
+      estado.wikiPagina = 1;
+      renderizarWiki();
+    });
+  }
+
+  const filtroAguaEl = $("filtroWikiAgua");
+  if (filtroAguaEl) {
+    filtroAguaEl.addEventListener("change", () => {
+      estado.filtroWikiAgua = filtroAguaEl.value;
+      estado.wikiPagina = 1;
+      renderizarWiki();
+    });
+  }
+
+  const filtroDificuldadeEl = $("filtroWikiDificuldade");
+  if (filtroDificuldadeEl) {
+    filtroDificuldadeEl.addEventListener("change", () => {
+      estado.filtroWikiDificuldade = filtroDificuldadeEl.value;
+      estado.wikiPagina = 1;
+      renderizarWiki();
+    });
+  }
+
+  const filtroOrdemEl = $("filtroWikiOrdem");
+  if (filtroOrdemEl) {
+    filtroOrdemEl.addEventListener("change", () => {
+      estado.filtroWikiOrdem = filtroOrdemEl.value;
+      estado.wikiPagina = 1;
+      renderizarWiki();
+    });
+  }
+
+  const btnDuplicarPlanta = $("btnDuplicarPlantaDetalhe");
+  if (btnDuplicarPlanta) {
+    btnDuplicarPlanta.addEventListener("click", async () => {
+      if (!plantaDetalheAtualId) return;
+      try {
+        const planta = await RepositorioPlantas.obter(plantaDetalheAtualId);
+        if (!planta) return;
+        const { id: _ignorar, ...resto } = planta;
+        const novoId = await RepositorioPlantas.criar({
+          ...resto,
+          nome: `${planta.nome} (cópia)`,
+          origem: "utilizador",
+        });
+        renderizarWiki();
+        await abrirDetalhePlanta(Number(novoId));
+      } catch (err) {
+        alert("Erro ao duplicar a planta: " + err.message);
+      }
+    });
+  }
+
+  const btnPaginaAnterior = $("btnPaginaAnterior");
+  if (btnPaginaAnterior) {
+    btnPaginaAnterior.addEventListener("click", () => {
+      if (estado.wikiPagina > 1) {
+        estado.wikiPagina--;
+        renderizarWiki();
+      }
+    });
+  }
+
+  const btnPaginaSeguinte = $("btnPaginaSeguinte");
+  if (btnPaginaSeguinte) {
+    btnPaginaSeguinte.addEventListener("click", () => {
+      estado.wikiPagina++;
+      renderizarWiki();
+    });
+  }
+
+  const numerosPaginasEl = $("numerosPaginas");
+  if (numerosPaginasEl) {
+    numerosPaginasEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pagina]");
+      if (!btn) return;
+      estado.wikiPagina = Number(btn.dataset.pagina);
+      renderizarWiki();
+    });
+  }
+
+  const btnNovaPlanta = $("btnNovaPlanta");
+  if (btnNovaPlanta) {
+    btnNovaPlanta.addEventListener("click", () => abrirModalPlanta());
+  }
+
+  const listaWikiEl = $("listaWiki");
+  if (listaWikiEl) {
+    listaWikiEl.addEventListener("click", (e) => {
+      const card = e.target.closest("[data-planta]");
+      if (card) abrirDetalhePlanta(Number(card.dataset.planta));
+    });
+  }
+
+  const fecharDetalhe = () => fecharDetalhePlanta();
+  ["btnFecharDetalhePlanta", "btnFecharDetalhePlanta2", "modalFundoPlantaDetalhe"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("click", fecharDetalhe);
+  });
+
+  const btnEditarPlanta = $("btnEditarPlantaDetalhe");
+  if (btnEditarPlanta) {
+    btnEditarPlanta.addEventListener("click", async () => {
+      if (!plantaDetalheAtualId) return;
+      const planta = await RepositorioPlantas.obter(plantaDetalheAtualId);
+      fecharDetalhePlanta();
+      if (planta) abrirModalPlanta(planta);
+    });
+  }
+
+  const btnApagarPlanta = $("btnApagarPlantaDetalhe");
+  if (btnApagarPlanta) {
+    btnApagarPlanta.addEventListener("click", () => {
+      const id = plantaDetalheAtualId;
+      fecharDetalhePlanta();
+      if (id) confirmarApagarPlanta(id);
+    });
+  }
+
+  const btnTopicoPlanta = $("btnAbrirTopicoPlanta");
+  if (btnTopicoPlanta) {
+    btnTopicoPlanta.addEventListener("click", async () => {
+      if (!plantaDetalheAtualId) return;
+      const planta = await RepositorioPlantas.obter(plantaDetalheAtualId);
+      if (!planta || !planta.topicoId) return;
+      const topico = await RepositorioTopicos.obter(planta.topicoId);
+      if (!topico) {
+        alert("Este tópico de cultivo já não existe. Edita a planta para remover a associação.");
+        return;
+      }
+      fecharDetalhePlanta();
+      estado.categoriaAtivaId = topico.categoriaId;
+      estado.topicoAtivoId = topico.id;
+      estado.vistaAtual = "topico";
+      navegar();
+    });
+  }
+
+  const btnFecharPlanta = $("btnFecharModalPlanta");
+  if (btnFecharPlanta) btnFecharPlanta.addEventListener("click", fecharModalPlanta);
+  const btnCancelarPlanta = $("btnCancelarPlanta");
+  if (btnCancelarPlanta) btnCancelarPlanta.addEventListener("click", fecharModalPlanta);
+  const fundoPlanta = $("modalFundoPlantaForm");
+  if (fundoPlanta) fundoPlanta.addEventListener("click", fecharModalPlanta);
+
+  const iconePlantaEl = $("plantaIcone");
+  if (iconePlantaEl) {
+    iconePlantaEl.addEventListener("input", () => {
+      const preview = $("previewIconePlanta");
+      if (preview) preview.textContent = extrairPrimeiroEmoji(iconePlantaEl.value) || "🌱";
+    });
+    iconePlantaEl.addEventListener("focus", () => iconePlantaEl.select());
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const modalDetalhe = $("modalPlantaDetalhe");
+    if (modalDetalhe && !modalDetalhe.hasAttribute("hidden")) fecharDetalhePlanta();
+    const modalForm = $("modalPlantaForm");
+    if (modalForm && !modalForm.hasAttribute("hidden")) fecharModalPlanta();
+  });
+
+  const formPlanta = $("formPlanta");
+  if (formPlanta) {
+    formPlanta.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nomeEl = $("plantaNome");
+      const nome = nomeEl ? nomeEl.value.trim() : "";
+      if (!nome) {
+        alert("Dá um nome à planta antes de guardar.");
+        if (nomeEl) nomeEl.focus();
+        return;
+      }
+
+      const selectTopico = $("plantaTopico");
+      const topicoId = selectTopico && selectTopico.value ? Number(selectTopico.value) : null;
+      let categoriaId = null;
+      const opcao = selectTopico && selectTopico.selectedOptions.length ? selectTopico.selectedOptions[0] : null;
+      if (opcao && opcao.dataset.categoriaId) {
+        categoriaId = Number(opcao.dataset.categoriaId);
+      } else if (topicoId) {
+        const topico = await RepositorioTopicos.obter(topicoId);
+        categoriaId = topico ? Number(topico.categoriaId) : null;
+      }
+
+      const valorDe = (id) => {
+        const el = $(id);
+        return el ? el.value.trim() : "";
+      };
+      const dados = {
+        nome,
+        cientifico: valorDe("plantaCientifico"),
+        categoria: valorDe("plantaCategoria") || "Fruto",
+        icone: extrairPrimeiroEmoji(valorDe("plantaIcone")),
+        epoca: valorDe("plantaEpoca"),
+        cicloDias: Number(valorDe("plantaCiclo")) || 0,
+        espacamento: valorDe("plantaEspacamento"),
+        profundidade: valorDe("plantaProfundidade"),
+        sol: valorDe("plantaSol") || "Sol pleno",
+        agua: valorDe("plantaAgua") || "Moderada",
+        dificuldade: valorDe("plantaDificuldade") || "Fácil",
+        dicas: valorDe("plantaDicas"),
+        familia: valorDe("plantaFamilia"),
+        tipoCiclo: valorDe("plantaCicloTipo") || "Anual",
+        germinacao: valorDe("plantaGerminacao"),
+        colheita: valorDe("plantaColheita"),
+        amigas: valorDe("plantaAmigas"),
+        inimigas: valorDe("plantaInimigas"),
+        problemas: valorDe("plantaProblemas"),
+        topicoId,
+        categoriaId,
+      };
+
+      const idEl = $("plantaId");
+      try {
+        if (idEl && idEl.value) {
+          const existente = await RepositorioPlantas.obter(idEl.value);
+          await RepositorioPlantas.atualizar(idEl.value, { ...(existente || {}), ...dados });
+        } else {
+          await RepositorioPlantas.criar({ ...dados, origem: "utilizador" });
+        }
+      } catch (err) {
+        alert("Erro ao guardar a planta: " + err.message);
+        return;
+      }
+
+      fecharModalPlanta();
+      navegar();
+    });
+  }
+})();
+
+let promptInstalacao = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  promptInstalacao = e;
+  const btnInstalar = $("btnInstalarApp");
+  if (btnInstalar) btnInstalar.hidden = false;
+});
+
+(function prepararBotaoInstalar() {
+  const btnInstalar = $("btnInstalarApp");
+  if (!btnInstalar) return;
+
+  const jaInstalada =
+    window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  if (jaInstalada) return;
+
+  const ehIOS =
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ehIOS) btnInstalar.hidden = false;
+
+  btnInstalar.addEventListener("click", async () => {
+    if (promptInstalacao) {
+      promptInstalacao.prompt();
+      try {
+        await promptInstalacao.userChoice;
+      } catch {
+        /* utilizador fechou o diálogo */
+      }
+      promptInstalacao = null;
+      btnInstalar.hidden = true;
+      return;
+    }
+    if (ehIOS) {
+      alert("No iPhone/iPad: toca em Partilhar (⬆️) e depois em “Adicionar ao ecrã principal”.\nA Raiz Digital fica instalada como uma app normal.");
+    } else {
+      alert("Para instalar: abre o menu (⋮) do navegador e escolhe “Instalar aplicação” ou “Adicionar ao ecrã principal”.\nNota: a instalação requer abrir a app por http(s) ou localhost (não por ficheiro).");
+    }
+  });
+})();
 
 // Barra de ferramentas Markdown + pré-visualização + ações do modal de tópico
 (function ligarFerramentasTopico() {
@@ -2969,9 +4343,19 @@ if (btnNovaCategoria) {
 }
 
 IDBWrapper.abrir()
-  .then(() => {
+  .then(async (db) => {
+    db.close();
     console.log("IndexedDB aberto com sucesso");
-    estado.vistaAtual = "portal";
+    try {
+      await garantirPlantasBase();
+    } catch (err) {
+      console.error("Erro ao semear a Wiki:", err);
+    }
+    // Atalhos do ecrã principal da PWA (?vista=portal|tarefas|categorias)
+    const vistaDoAtalho = new URLSearchParams(window.location.search).get("vista");
+    estado.vistaAtual = ["portal", "tarefas", "categorias", "wiki"].includes(vistaDoAtalho)
+      ? vistaDoAtalho
+      : "portal";
     navegar();
   })
   .catch((err) => {

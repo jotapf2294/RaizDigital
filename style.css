@@ -1163,10 +1163,10 @@ body {
 .nav {
   position: static;
   background-color: var(--cor-fundo-elevado);
-  border-left: 1px solid var(--cor-borda);
-  border-right: 1px solid var(--cor-borda);
-  border-bottom: 1px solid var(--cor-borda);
-  padding: 0 var(--espacamento-m) var(--espacamento-s);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio) var(--raio) 0 0;
+  margin-top: var(--espacamento-m);
+  padding: var(--espacamento-s) var(--espacamento-m);
   z-index: auto;
 }
 
@@ -1193,9 +1193,9 @@ body {
 .tab:hover { background-color: var(--cor-fundo-mais-elevado); color: var(--cor-texto); }
 
 .tab.tab-ativa {
-  background-color: #e8930c;
-  border-color: #e8930c;
-  color: #16100a;
+  background-color: #14abc8; /* azul do "Digital" no logo */
+  border-color: #14abc8;
+  color: #03232f;
 }
 
 .nav-inner { max-width: none; margin: 0; }
@@ -2148,4 +2148,707 @@ body {
   .tarefa-check { grid-area: check; align-self: start; margin-top: 0.15rem; }
   .tarefa-info { grid-area: info; }
   .tarefa-acoes { grid-area: acoes; justify-content: flex-end; }
+}
+
+/* ==========================================================================
+   Calendário lunar do portal
+   ========================================================================== */
+
+.lunar-painel {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: var(--espacamento-l);
+  padding: var(--espacamento-l);
+  margin-bottom: var(--espacamento-l);
+  background: linear-gradient(135deg, #131a26 0%, var(--cor-fundo-elevado) 70%);
+}
+
+.lunar-resumo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.3rem;
+}
+
+.lua-visual { width: 120px; height: 120px; }
+
+.lua-svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 14px rgba(233, 226, 192, 0.35));
+}
+
+.lua-fase-nome { font-size: 1.25rem; font-weight: 700; }
+
+.lua-detalhes,
+.lua-iluminacao {
+  font-size: 0.85rem;
+  color: var(--cor-texto-secundario);
+}
+
+.lua-barra {
+  width: 100%;
+  max-width: 240px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--cor-fundo-mais-elevado);
+  border: 1px solid var(--cor-borda);
+  overflow: hidden;
+  margin-top: 0.3rem;
+}
+
+.lua-barra-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #14abc8, #e9e2c0);
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.lua-proximas {
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--cor-texto-secundario);
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.lua-proximas strong { color: var(--cor-texto); }
+
+.lua-dica {
+  font-size: 0.82rem;
+  color: var(--cor-texto-suave);
+  font-style: italic;
+  margin-top: 0.6rem;
+  max-width: 300px;
+}
+
+.calendario-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacamento-m);
+  margin-bottom: var(--espacamento-s);
+}
+
+.calendario-titulo {
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.calendario-semana,
+.calendario-dias {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.calendario-semana {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--cor-texto-suave);
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.cal-dia {
+  position: relative;
+  background-color: var(--cor-fundo-mais-elevado);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto);
+  min-height: 56px;
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.cal-dia:hover { border-color: var(--cor-primaria); }
+
+.cal-hoje {
+  border-color: #14abc8;
+  box-shadow: inset 0 0 0 1px #14abc8;
+}
+
+.cal-num { font-size: 0.85rem; font-weight: 700; line-height: 1.1; }
+.cal-lua { font-size: 0.95rem; line-height: 1.1; }
+
+.cal-ponto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--cor-sucesso);
+  margin-top: 1px;
+}
+
+.calendario-legenda {
+  font-size: 0.8rem;
+  color: var(--cor-texto-suave);
+  margin-top: 0.6rem;
+}
+
+.lua-fases-mes {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+}
+
+@media (max-width: 900px) {
+  .lunar-painel { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .cal-dia { min-height: 44px; }
+  .lua-visual { width: 60px; height: 60px; }
+}
+
+/* Widget lunar compacto — resumo em linha, calendário mais pequeno */
+.lunar-painel {
+  grid-template-columns: 300px minmax(0, 1fr);
+  padding: var(--espacamento-m) var(--espacamento-l);
+  gap: var(--espacamento-m) var(--espacamento-l);
+  align-items: start;
+}
+
+.lunar-resumo {
+  flex-direction: row;
+  align-items: center;
+  text-align: left;
+  gap: var(--espacamento-m);
+}
+
+.lua-visual { width: 72px; height: 72px; flex-shrink: 0; }
+.lua-fase-nome { font-size: 1.08rem; }
+.lua-detalhes, .lua-iluminacao { font-size: 0.8rem; }
+.lua-barra { max-width: none; }
+.lua-dica { max-width: none; font-size: 0.78rem; }
+
+.cal-dia { min-height: 44px; padding: 0.2rem; }
+.cal-num { font-size: 0.78rem; }
+.cal-lua { font-size: 0.8rem; }
+.calendario-legenda { font-size: 0.75rem; }
+
+.portal-forum-item { padding: 0.55rem 0.9rem; }
+.portal-forum-titulo { font-size: 0.92rem; }
+.portal-forum-meta { font-size: 0.75rem; }
+
+@media (max-width: 640px) {
+  .lunar-resumo { flex-direction: row; }
+  .lunar-painel { padding: var(--espacamento-m); }
+}
+
+/* Widget lunar realmente compacto — largura limitada, células pequenas */
+.lunar-painel {
+  grid-template-columns: 230px 330px;
+  max-width: 640px;
+  padding: 0.9rem 1rem;
+  gap: 1rem;
+  align-items: start;
+}
+
+.lua-visual { width: 56px; height: 56px; }
+.lua-fase-nome { font-size: 1rem; }
+.lua-detalhes, .lua-iluminacao { font-size: 0.75rem; }
+.lua-proximas { font-size: 0.78rem; margin-top: 0.35rem; }
+.lua-dica { font-size: 0.75rem; margin-top: 0.4rem; line-height: 1.35; }
+
+.calendario-titulo { font-size: 0.95rem; }
+.calendario-semana { font-size: 0.65rem; }
+.calendario-dias, .calendario-semana { gap: 3px; }
+.cal-dia { min-height: 38px; padding: 0.15rem; border-radius: 6px; }
+.cal-num { font-size: 0.72rem; }
+.cal-lua { font-size: 0.72rem; }
+.cal-ponto { width: 5px; height: 5px; margin-top: 0; }
+.calendario-legenda { font-size: 0.72rem; margin-top: 0.45rem; }
+.lua-fases-mes { font-size: 0.75rem; gap: 0.25rem 0.8rem; margin-top: 0.35rem; }
+
+@media (max-width: 700px) {
+  .lunar-painel { grid-template-columns: 1fr; max-width: none; }
+}
+
+@media (max-width: 640px) {
+  .lua-visual { width: 48px; height: 48px; }
+  .cal-dia { min-height: 36px; }
+}
+
+/* Painel lunar direito — largura toda, 3 colunas arrumadas sem vazios */
+.lunar-painel {
+  grid-template-columns: 250px 330px minmax(0, 1fr);
+  max-width: none;
+  align-items: start;
+}
+
+.lunar-fases-titulo { margin-bottom: 0.4rem; }
+
+.lunar-fases-coluna .lua-fases-mes {
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.83rem;
+  margin-top: 0;
+}
+
+@media (max-width: 1100px) {
+  .lunar-painel { grid-template-columns: 250px 330px; }
+  .lunar-fases-coluna { grid-column: 1 / -1; }
+  .lunar-fases-coluna .lua-fases-mes {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.9rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .lunar-painel { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   Portal compacto — estatísticas, títulos e listas mais pequenos/arrumados
+   (aplica-se ao portal; as linhas de tarefa ficam compactas em todo o lado)
+   ========================================================================== */
+
+#vistaPortal .portal-titulo { font-size: 1.15rem; }
+#vistaPortal .portal-data { font-size: 0.8rem; }
+#vistaPortal .portal-cabecalho { margin-bottom: 0.7rem; }
+
+#vistaPortal .stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.8rem;
+}
+
+#vistaPortal .stat-card { padding: 0.55rem 0.6rem; }
+#vistaPortal .stat-card .stat-valor { font-size: 1.3rem; }
+#vistaPortal .stat-card .stat-label { font-size: 0.72rem; margin-top: 0.1rem; }
+
+.portal-grelha { gap: 1.2rem; }
+
+.portal-seccao-titulo {
+  font-size: 0.92rem;
+  margin: 0.9rem 0 0.45rem;
+}
+
+.portal-coluna > .portal-seccao-titulo:first-child { margin-top: 0; }
+
+.lunar-painel { padding: 0.7rem 0.9rem; }
+.lua-visual { width: 52px; height: 52px; }
+.cal-dia { min-height: 34px; }
+
+.tarefa-linha { padding: 0.5rem 0.8rem; }
+.tarefa-titulo { font-size: 0.92rem; }
+.tarefa-meta { font-size: 0.75rem; margin-top: 0.1rem; }
+.tarefa-descricao { font-size: 0.8rem; }
+.tarefa-check { width: 18px; height: 18px; }
+
+.tarefas-vazio { padding: 1rem; }
+#vistaPortal .tarefas-vazio { padding: 0.9rem; font-size: 0.88rem; }
+
+.portal-forum-item { padding: 0.45rem 0.8rem; }
+.portal-forum-titulo { font-size: 0.88rem; }
+.portal-forum-meta { font-size: 0.72rem; }
+
+@media (max-width: 640px) {
+  #vistaPortal .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tarefa-check { width: 22px; height: 22px; }
+  .cal-dia { min-height: 36px; }
+}
+
+/* ==========================================================================
+   Wiki de Plantas — grelha de fichas, detalhe e formulário
+   ========================================================================== */
+
+.wiki-ferramentas {
+  display: flex;
+  gap: var(--espacamento-s);
+  flex-wrap: wrap;
+  margin-bottom: var(--espacamento-m);
+}
+
+.wiki-ferramentas input[type="search"] {
+  flex: 1 1 240px;
+  min-width: 180px;
+  padding: var(--espacamento-s) var(--espacamento-m);
+  background-color: var(--cor-fundo-mais-elevado);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto);
+  font-size: 0.95rem;
+}
+
+.wiki-ferramentas input[type="search"]:focus {
+  outline: none;
+  border-color: var(--cor-borda-foco);
+  box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.15);
+}
+
+.wiki-ferramentas select {
+  padding: var(--espacamento-s);
+  background-color: var(--cor-fundo-mais-elevado);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto);
+  font-size: 0.9rem;
+}
+
+.wiki-grelha {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.8rem;
+}
+
+.wiki-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  text-align: left;
+  font-family: inherit;
+  color: var(--cor-texto);
+  cursor: pointer;
+  transition: border-color var(--transicao), transform var(--transicao), box-shadow var(--transicao);
+}
+
+.wiki-card:hover {
+  border-color: var(--cor-primaria);
+  transform: translateY(-2px);
+  box-shadow: var(--sombra);
+}
+
+.wiki-icone { font-size: 2rem; line-height: 1.1; }
+
+.wiki-nome { font-size: 1.02rem; font-weight: 700; }
+
+.wiki-cientifico {
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--cor-texto-suave);
+}
+
+.wiki-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.wiki-epoca {
+  font-size: 0.8rem;
+  color: var(--cor-texto-secundario);
+  margin-top: 0.3rem;
+}
+
+.wiki-vazio { grid-column: 1 / -1; }
+
+.wiki-detalhe-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--espacamento-m);
+  margin-bottom: var(--espacamento-s);
+}
+
+.wiki-detalhe-icone {
+  font-size: 2.6rem;
+  line-height: 1;
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--cor-fundo-mais-elevado);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-grande);
+}
+
+.wiki-detalhe-nome { margin-bottom: 0.1rem; }
+.wiki-detalhe-cientifico { font-size: 0.9rem; }
+.wiki-detalhe-badges { margin-bottom: var(--espacamento-m); }
+
+.wiki-detalhe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem 1.2rem;
+  background-color: var(--cor-fundo);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-grande);
+  padding: var(--espacamento-m);
+  margin-bottom: var(--espacamento-m);
+}
+
+.wiki-detalhe-grid dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--cor-texto-suave);
+}
+
+.wiki-detalhe-grid dd {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--cor-texto);
+  margin-top: 0.1rem;
+}
+
+.wiki-dica-detalhe {
+  font-size: 0.92rem;
+  color: var(--cor-texto-secundario);
+  line-height: 1.55;
+  background-color: rgba(63, 185, 80, 0.07);
+  border: 1px solid rgba(63, 185, 80, 0.25);
+  border-radius: var(--raio);
+  padding: 0.7rem 0.9rem;
+  margin-bottom: var(--espacamento-m);
+}
+
+@media (max-width: 640px) {
+  .wiki-grelha { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .wiki-detalhe-grid { grid-template-columns: 1fr; }
+  .wiki-ferramentas input[type="search"] { flex: 1 1 100%; }
+  .wiki-ferramentas select { flex: 1 1 100%; min-height: 44px; }
+}
+
+.wiki-companheiras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--espacamento-s);
+  margin-bottom: var(--espacamento-m);
+}
+
+.wiki-companheiras > div {
+  background-color: var(--cor-fundo);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  padding: 0.6rem 0.8rem;
+}
+
+.wiki-companheiras h4 {
+  font-size: 0.82rem;
+  margin-bottom: 0.2rem;
+}
+
+.wiki-companheiras p {
+  font-size: 0.88rem;
+  color: var(--cor-texto-secundario);
+}
+
+.wiki-problemas {
+  font-size: 0.88rem;
+  color: var(--cor-texto-secundario);
+  background-color: rgba(210, 153, 34, 0.08);
+  border: 1px solid rgba(210, 153, 34, 0.3);
+  border-radius: var(--raio);
+  padding: 0.6rem 0.8rem;
+  margin-bottom: var(--espacamento-m);
+}
+
+@media (max-width: 640px) {
+  .wiki-companheiras { grid-template-columns: 1fr; }
+  .wiki-ferramentas select { flex: 1 1 45%; }
+}
+
+/* Cartões da Wiki redesenhados — cabeçalho, ícone por categoria, linhas claras */
+.wiki-card { padding: 0.85rem 0.95rem; gap: 0.3rem; }
+
+.wiki-cab-cartao {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.wiki-card .wiki-icone {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.45rem;
+  line-height: 1;
+  border-radius: 10px;
+  border: 1px solid var(--cor-borda);
+  background-color: var(--cor-fundo-mais-elevado);
+}
+
+.wiki-icone-fruto { background-color: rgba(248, 81, 73, 0.13) !important; }
+.wiki-icone-folha { background-color: rgba(63, 185, 80, 0.13) !important; }
+.wiki-icone-raiz { background-color: rgba(240, 168, 50, 0.13) !important; }
+.wiki-icone-leguminosa { background-color: rgba(188, 140, 255, 0.13) !important; }
+.wiki-icone-fruta { background-color: rgba(227, 179, 65, 0.15) !important; }
+.wiki-icone-aromatica { background-color: rgba(53, 182, 217, 0.13) !important; }
+.wiki-icone-flor { background-color: rgba(255, 121, 198, 0.12) !important; }
+
+.wiki-titulos-cartao {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wiki-titulos-cartao .wiki-cientifico {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wiki-info-linhas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--cor-texto-secundario);
+  border-top: 1px solid var(--cor-borda);
+  padding-top: 0.45rem;
+  margin-top: 0.3rem;
+}
+
+.wiki-info-linhas em {
+  font-style: normal;
+  color: var(--cor-texto-suave);
+  font-weight: 600;
+}
+
+.wiki-ver {
+  margin-top: auto;
+  padding-top: 0.4rem;
+  align-self: flex-end;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--cor-primaria);
+}
+
+/* Paginação da Wiki (20 plantas por página) */
+.wiki-paginacao {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.wiki-paginas {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.wiki-pag-num {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0.3rem 0.6rem;
+  background-color: var(--cor-fundo-mais-elevado);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto-secundario);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wiki-pag-num:hover {
+  color: var(--cor-texto);
+  border-color: var(--cor-primaria);
+}
+
+.wiki-pag-num.ativa {
+  background-color: #14abc8;
+  border-color: #14abc8;
+  color: #03232f;
+  font-weight: 700;
+}
+
+.wiki-pag-elipse {
+  color: var(--cor-texto-suave);
+  padding: 0 0.15rem;
+}
+
+.wiki-paginas-info {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--cor-texto-secundario);
+}
+
+@media (max-width: 640px) {
+  .wiki-pag-num { min-width: 44px; min-height: 44px; }
+  .wiki-paginas-info { margin-left: 0; width: 100%; }
+}
+
+/* ==========================================================================
+   PWA / telemóvel — alvos de toque, safe-areas e experiência de app
+   ========================================================================== */
+
+.portal-acoes {
+  display: flex;
+  gap: var(--espacamento-s);
+  flex-wrap: wrap;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+html {
+  overscroll-behavior-y: none;
+}
+
+@media (max-width: 640px) {
+  /* Espaço para a barra inferior fixa + área segura (notch/home bar) */
+  body {
+    padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .nav-inferior {
+    padding-bottom: calc(var(--espacamento-s) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Alvos de toque confortáveis (≥44px) */
+  .tab { min-height: 44px; display: inline-flex; align-items: center; }
+  .filtro { min-height: 40px; }
+  .nav-item { min-height: 48px; }
+  .btn { min-height: 44px; }
+  .btn-pequeno { min-height: 40px; }
+  .btn-acao-topico,
+  .btn-acao-quadro { min-width: 44px; min-height: 44px; }
+  .tarefa-check { width: 26px; height: 26px; }
+  .btn-resposta { min-height: 40px; padding: 0.5rem 0.7rem; }
+
+  /* 16px nos campos: evita o zoom automático ao focar no iOS */
+  input,
+  select,
+  textarea { font-size: 16px !important; }
+
+  /* Pesquisa ocupa a linha toda */
+  .nav input[type="search"] { flex: 1 1 100%; }
+
+  /* Modal quase a ecrã inteiro, com altura dinâmica (dvh) */
+  .modal { padding: var(--espacamento-s); }
+  .modal-conteudo {
+    max-height: calc(100dvh - 2rem);
+    margin: 0;
+  }
+
+  .portal-acoes { width: 100%; }
+  .portal-acoes .btn { flex: 1; }
 }
