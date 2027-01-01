@@ -37,6 +37,9 @@
         <button type="button" class="tab" data-tab="wiki" role="tab">📖 Wiki</button>
         <button type="button" class="tab" data-tab="backup" role="tab">⚙ Definições</button>
       </div>
+    </nav>
+
+    <div id="barraPesquisaForum" class="forum-pesquisa painel" hidden>
       <div class="nav-inner">
         <input type="search" id="inputPesquisa" placeholder="Pesquisar tópicos, conteúdos, respostas, tags…  ( / ou Ctrl+K )" />
         <div class="filtros">
@@ -58,7 +61,7 @@
           </select>
         </div>
       </div>
-    </nav>
+    </div>
 
     <main class="main">
       <!-- Vista: lista de quadros (categorias) estilo SMF -->
@@ -105,7 +108,6 @@
               </div>
               <p id="luaIluminacao" class="lua-iluminacao"></p>
               <ul id="luaProximas" class="lua-proximas"></ul>
-              <p id="luaDica" class="lua-dica"></p>
             </div>
           </div>
 
@@ -125,6 +127,7 @@
           <div class="lunar-fases-coluna">
             <h4 class="calendario-titulo lunar-fases-titulo">Fases do mês</h4>
             <ul id="luaFasesMes" class="lua-proximas lua-fases-mes"></ul>
+            <p id="luaDica" class="lua-dica lua-dica-coluna"></p>
           </div>
         </div>
 
@@ -258,6 +261,7 @@
           </div>
           <button type="button" id="btnNovoTopico" class="btn btn-primary btn-pequeno">+ Novo Tópico</button>
         </div>
+        <div id="subcategoriasTopico" class="subcategorias-lista"></div>
         <div class="topicos-painel painel">
           <div id="listaTopicos" class="topicos-lista"></div>
         </div>
@@ -279,6 +283,7 @@
           </div>
         </div>
         <div id="conteudoTopico"></div>
+
         <h3 id="tituloRespostas" class="respostas-titulo">Respostas</h3>
         <div id="listaRespostas" class="respostas-lista"></div>
       </section>
@@ -351,13 +356,6 @@
     </main>
   </div>
 
-  <footer class="nav-inferior" id="navInferior">
-    <button type="button" class="nav-item nav-item-ativo" data-vista="portal">🌱 Portal</button>
-    <button type="button" class="nav-item" data-vista="tarefas">✅ Tarefas</button>
-    <button type="button" class="nav-item" data-vista="wiki">📖 Wiki</button>
-    <button type="button" class="nav-item" data-vista="backup">⚙ Definições</button>
-  </footer>
-
   <!-- Modal genérico para criar/editar -->
   <div id="modal" class="modal" hidden>
     <div class="modal-fundo" id="modalFundo"></div>
@@ -372,6 +370,11 @@
             <div class="modal-campo">
               <label for="campoNome" id="labelNome">Nome / Título</label>
               <input type="text" id="campoNome" maxlength="200" />
+            </div>
+            <div class="modal-campo" id="campoCategoriaPaiContainer">
+              <label for="campoCategoriaPai">Categoria pai (opcional)</label>
+              <select id="campoCategoriaPai"></select>
+              <small class="ajuda">Escolhe uma categoria acima desta para a transformar numa subcategoria.</small>
             </div>
             <div class="modal-campo">
               <label for="campoDescricao" id="labelDescricao">Descrição / Conteúdo</label>
@@ -389,6 +392,15 @@
               <div id="previewMd" class="preview-md" hidden></div>
               <div id="autoSaveIndicator" class="auto-save" hidden>💾 Guardando rascunho…</div>
               <div id="autoSaveStatus" class="auto-save-status" hidden>Rascunho guardado</div>
+            </div>
+            <div class="modal-campo" id="campoFotosContainer">
+              <label for="inputFotosFormulario">Fotos (opcional)</label>
+              <div class="fotos-form-linha">
+                <label class="btn btn-outline btn-pequeno" for="inputFotosFormulario">📸 Escolher fotos</label>
+                <input type="file" id="inputFotosFormulario" accept="image/*" multiple hidden />
+                <span class="fotos-form-info">Aparecem na publicação (tópico ou resposta).</span>
+              </div>
+              <div id="previasFotosFormulario" class="fotos-pendentes"></div>
             </div>
           </div>
 
@@ -543,6 +555,7 @@
       <p id="detalheDica" class="wiki-dica-detalhe"></p>
       <div id="detalheCompanheiras" class="wiki-companheiras" hidden></div>
       <p id="detalheProblemas" class="wiki-problemas" hidden></p>
+      <div id="detalheFotos" class="wiki-detalhe-fotos" hidden></div>
       <div class="modal-botoes">
         <div class="modal-botoes-esquerda">
           <button type="button" id="btnApagarPlantaDetalhe" class="btn btn-danger btn-pequeno">🗑 Apagar</button>
@@ -683,6 +696,24 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Lightbox: foto em grande -->
+  <div id="modalFoto" class="modal" hidden>
+    <div class="modal-fundo" id="modalFundoFoto"></div>
+    <div class="modal-conteudo modal-foto-conteudo">
+      <button type="button" id="btnFecharFoto" class="btn-fechar-modal" aria-label="Fechar">×</button>
+      <img id="imgFotoGrande" class="foto-grande" alt="Foto em grande" />
+      <p id="nomeFotoGrande" class="foto-legenda"></p>
+      <div class="modal-botoes">
+        <div class="modal-botoes-esquerda">
+          <button type="button" id="btnApagarFoto" class="btn btn-danger btn-pequeno">🗑 Apagar foto</button>
+        </div>
+        <div class="modal-botoes-direita">
+          <button type="button" id="btnFecharFoto2" class="btn btn-primary">Fechar</button>
+        </div>
+      </div>
     </div>
   </div>
 

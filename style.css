@@ -2381,6 +2381,72 @@ body {
   .cal-dia { min-height: 36px; }
 }
 
+/* Painel lunar redesenhado — 3 colunas preenchidas, sem espaços mortos */
+.lunar-painel {
+  grid-template-columns: 300px 340px minmax(0, 1fr);
+  max-width: none;
+  padding: 0.85rem 1.1rem;
+  align-items: start;
+  background:
+    radial-gradient(640px 220px at 12% 0%, rgba(20, 171, 200, 0.12), transparent 60%),
+    var(--cor-fundo-elevado);
+}
+
+.lunar-resumo {
+  align-self: center;
+  gap: 0.8rem;
+}
+
+.lua-visual { width: 64px; height: 64px; }
+.lua-fase-nome { font-size: 1.08rem; white-space: nowrap; }
+.lua-detalhes { white-space: nowrap; font-size: 0.8rem; }
+.lua-iluminacao { white-space: nowrap; }
+.lua-proximas li { white-space: nowrap; }
+
+.lua-dica-coluna {
+  max-width: none;
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--cor-borda);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.lunar-fases-coluna .lua-fases-mes li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.24rem 0;
+  border-bottom: 1px solid var(--cor-borda);
+  font-size: 0.83rem;
+}
+
+.lunar-fases-coluna .lua-fases-mes li:last-child { border-bottom: none; }
+.lunar-fases-coluna .lua-fases-mes strong { color: var(--cor-texto); white-space: nowrap; }
+
+@media (max-width: 1100px) {
+  .lunar-painel { grid-template-columns: 300px 340px; }
+  .lunar-fases-coluna { grid-column: 1 / -1; }
+  .lunar-fases-coluna .lua-fases-mes {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.9rem;
+  }
+  .lunar-fases-coluna .lua-fases-mes li {
+    border-bottom: none;
+    padding: 0;
+  }
+  .lunar-dica-coluna, .lua-dica-coluna { max-width: none; }
+}
+
+@media (max-width: 700px) {
+  .lunar-painel { grid-template-columns: 1fr; }
+  .lua-fase-nome { white-space: normal; }
+  .lua-detalhes { white-space: normal; }
+  .lua-proximas li { white-space: normal; }
+}
+
 /* Painel lunar direito — largura toda, 3 colunas arrumadas sem vazios */
 .lunar-painel {
   grid-template-columns: 250px 330px minmax(0, 1fr);
@@ -2655,6 +2721,267 @@ body {
 @media (max-width: 640px) {
   .wiki-companheiras { grid-template-columns: 1fr; }
   .wiki-ferramentas select { flex: 1 1 45%; }
+}
+
+/* Galeria de fotos dos tópicos/lightbox */
+.galeria-wrap { padding: var(--espacamento-m) var(--espacamento-l); margin-bottom: var(--espacamento-m); }
+
+.galeria-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacamento-m);
+  flex-wrap: wrap;
+  margin-bottom: var(--espacamento-s);
+}
+
+.galeria-titulo { margin: 0; }
+
+.galeria-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 0.5rem;
+}
+
+.galeria-grid-pequena { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+
+.galeria-item {
+  padding: 0;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  overflow: hidden;
+  background-color: var(--cor-fundo-mais-elevado);
+  cursor: zoom-in;
+  line-height: 0;
+}
+
+.galeria-item:hover { border-color: var(--cor-primaria); }
+
+.galeria-item img {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  display: block;
+}
+
+.galeria-grid-pequena .galeria-item img { height: 72px; }
+
+.galeria-vazio {
+  font-size: 0.85rem;
+  color: var(--cor-texto-secundario);
+  padding: 0.4rem 0;
+}
+
+.wiki-detalhe-fotos { margin-bottom: var(--espacamento-m); }
+.wiki-detalhe-fotos h4 { font-size: 0.95rem; margin-bottom: 0.45rem; }
+
+.modal-foto-conteudo { max-width: 760px; }
+
+.foto-grande {
+  width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: var(--raio);
+  background-color: #000;
+  display: block;
+}
+
+.foto-legenda {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--cor-texto-secundario);
+  margin-top: 0.6rem;
+}
+
+@media (max-width: 640px) {
+  .galeria-wrap { padding: var(--espacamento-m); }
+  .galeria-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+  .galeria-item img { height: 92px; }
+}
+
+/* Fotos dentro das publicações (tópico e respostas) + formulário */
+.post-fotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+
+.post-fotos .galeria-item img {
+  width: 150px;
+  height: 110px;
+  object-fit: cover;
+}
+
+.fotos-form-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--espacamento-s);
+  flex-wrap: wrap;
+}
+
+.fotos-form-info {
+  font-size: 0.8rem;
+  color: var(--cor-texto-suave);
+}
+
+.fotos-pendentes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+.foto-pendente {
+  position: relative;
+  width: 84px;
+  height: 64px;
+  border-radius: var(--raio);
+  overflow: visible;
+  line-height: 0;
+}
+
+.foto-pendente img {
+  width: 84px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: var(--raio);
+  border: 1px solid var(--cor-borda);
+  display: block;
+}
+
+.foto-pendente-nova img { border-color: var(--cor-primaria); }
+
+.foto-remover {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background-color: var(--cor-perigo);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+}
+
+@media (max-width: 640px) {
+  .post-fotos .galeria-item img { width: 120px; height: 92px; }
+}
+
+/* Subcategorias (sub-quadros) */
+.quadro-subs {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--cor-texto-secundario);
+}
+
+.sub-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--cor-primaria);
+  cursor: pointer;
+}
+
+.sub-link:hover { text-decoration: underline; }
+
+.subcategorias-lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+
+.subcategorias-lista:empty { display: none; }
+
+.subcategorias-rotulo {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--cor-texto-secundario);
+}
+
+/* ==========================================================================
+   Sem barra inferior fixa + otimização móvel/perf
+   (a navegação faz-se só pelas tabs do topo, já visíveis em ecrãs pequenos)
+   ========================================================================== */
+
+html,
+body {
+  overflow-x: clip;
+}
+
+@media (max-width: 640px) {
+  /* Sem barra fixa: só a área segura, sem os 62px reservados */
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .banner { padding: 0.9rem 1rem; }
+  .banner-subtitulo { font-size: 0.85rem; }
+  .conteudo, .contentor { padding-left: 0.7rem; padding-right: 0.7rem; }
+
+  /* Blur do fundo dos modais é caro em telemóveis modestos */
+  .modal-fundo {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* Conteúdo não fica escondido atrás de nada no fim da página */
+  .main { padding-bottom: calc(var(--espacamento-l) + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Barra de pesquisa dentro do Fórum (movida da navegação principal) */
+.nav .tabs {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.forum-pesquisa {
+  padding: 0.7rem 0.9rem;
+  margin-top: 0.6rem;
+  margin-bottom: var(--espacamento-m);
+}
+
+.forum-pesquisa .nav-inner { max-width: none; margin: 0; }
+
+.forum-pesquisa input[type="search"] {
+  flex: 1 1 220px;
+  min-width: 180px;
+  padding: var(--espacamento-s) var(--espacamento-m);
+  background-color: var(--cor-fundo-mais-elevado);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  color: var(--cor-texto);
+  font-size: 0.95rem;
+}
+
+.forum-pesquisa input[type="search"]:focus {
+  outline: none;
+  border-color: var(--cor-borda-foco);
+  box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.15);
+}
+
+@media (max-width: 640px) {
+  .forum-pesquisa input[type="search"] { flex: 1 1 100%; font-size: 16px; }
 }
 
 /* Cartões da Wiki redesenhados — cabeçalho, ícone por categoria, linhas claras */

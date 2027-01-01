@@ -5,7 +5,7 @@
    Para atualizar a cache, mudar a versão abaixo (ex.: v2, v3...).
    ========================================================================== */
 
-const CACHE = "raiz-digital-v13";
+const CACHE = "raiz-digital-v26";
 
 const FICHEIROS = [
   "./",
